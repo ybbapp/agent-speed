@@ -34,7 +34,7 @@ import Testing
         defer { home.remove() }
         let server = PeerSocketServer()
         defer { server.stop() }
-        let statuses = PeerBox<PeerSocketStatus>()
+        let statuses = StateBox<PeerSocketStatus>()
         server.onStatus = { statuses.set($0) }
         server.start(at: "peer.sock")
         let relative = try await statuses.wait(until: { $0.state == .failed })
@@ -159,7 +159,7 @@ import Testing
         _ = try await first.statuses.wait(until: { $0.clients == 1 })
         let second = PeerSocketServer()
         defer { second.stop() }
-        let secondStatus = PeerBox<PeerSocketStatus>()
+        let secondStatus = StateBox<PeerSocketStatus>()
         second.onStatus = { secondStatus.set($0) }
         second.start(at: home.socketPath)
         let blocked = try await secondStatus.wait(until: { $0.state == .failed })
@@ -202,7 +202,7 @@ import Testing
         let home = try ShortPeerHome()
         defer { home.remove() }
         let limits = PeerSocketLimits(maxClients: 4, maxLineBytes: 8, outboundHighWaterBytes: 64)
-        let lines = PeerBox<Data>()
+        let lines = StateBox<Data>()
         let server = try await listeningServer(at: home.socketPath, limits: limits) { _, line in lines.set(line) }
         let client = try UnixClient(home.socketPath)
         try client.send(Data("ab\r\ncd\n".utf8))
@@ -224,7 +224,7 @@ import Testing
     @Test func aLargeLineCrossesTheReadBuffer() async throws {
         let home = try ShortPeerHome()
         defer { home.remove() }
-        let lines = PeerBox<Data>()
+        let lines = StateBox<Data>()
         let server = try await listeningServer(at: home.socketPath, limits: PeerSocketLimits(maxLineBytes: 64 * 1024)) {
             _, line in lines.set(line)
         }
@@ -275,7 +275,7 @@ import Testing
     @Test func ncDashUStreamsBothWaysUntilTheServerCloses() async throws {
         let home = try ShortPeerHome()
         defer { home.remove() }
-        let lines = PeerBox<Data>()
+        let lines = StateBox<Data>()
         let server = try await listeningServer(at: home.socketPath) { _, line in lines.set(line) }
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
@@ -328,7 +328,7 @@ import Testing
         let home = try ShortPeerHome()
         defer { home.remove() }
         var server: PeerSocketServer? = PeerSocketServer()
-        let statuses = PeerBox<PeerSocketStatus>()
+        let statuses = StateBox<PeerSocketStatus>()
         server?.onStatus = { statuses.set($0) }
         server?.start(at: home.socketPath)
         _ = try await statuses.wait(until: { $0.state == .listening })
@@ -353,7 +353,7 @@ private func listeningServer(at path: String, limits: PeerSocketLimits = PeerSoc
 private func failedStart(_ path: String) async throws -> PeerSocketFailure {
     let server = PeerSocketServer()
     defer { server.stop() }
-    let statuses = PeerBox<PeerSocketStatus>()
+    let statuses = StateBox<PeerSocketStatus>()
     server.onStatus = { statuses.set($0) }
     server.start(at: path)
     let status = try await statuses.wait(until: { $0.state == .failed })
@@ -362,28 +362,9 @@ private func failedStart(_ path: String) async throws -> PeerSocketFailure {
 
 private final class StartedPeer: @unchecked Sendable {
     let socket = PeerSocketServer()
-    let statuses = PeerBox<PeerSocketStatus>()
-    let reasons = PeerBox<PeerSocketCloseReason>()
-    let clientIDs = PeerBox<PeerSocketClientID>()
-}
-
-final class PeerBox<Value: Sendable>: @unchecked Sendable {
-    private let lock = NSLock()
-    private var values: [Value] = []
-
-    func set(_ value: Value) { lock.withLock { values.append(value) } }
-
-    var all: [Value] { lock.withLock { values } }
-
-    func wait(until match: (Value) -> Bool, seconds: Double = 5) async throws -> Value {
-        let deadline = ContinuousClock.now + .seconds(seconds)
-        while true {
-            // The callback can finish while a busy test executor delays this task's resumption.
-            if let found = lock.withLock({ values.last(where: match) }) { return found }
-            if ContinuousClock.now >= deadline { throw PeerSocketTestError.timeout }
-            try await Task.sleep(for: .milliseconds(15))
-        }
-    }
+    let statuses = StateBox<PeerSocketStatus>()
+    let reasons = StateBox<PeerSocketCloseReason>()
+    let clientIDs = StateBox<PeerSocketClientID>()
 }
 
 final class ShortPeerHome {
@@ -433,7 +414,7 @@ private func waitUntilExit(_ process: Process, seconds: Double) async -> Bool {
     return false
 }
 
-private enum PeerSocketTestError: Error { case timeout, tooLong, socket }
+private enum PeerSocketTestError: Error { case tooLong, socket }
 
 private func unixAddress(_ path: String) throws -> sockaddr_un {
     let bytes = path.utf8CString

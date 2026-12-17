@@ -74,7 +74,7 @@ struct PeerEndToEndTests {
         #expect(reading.snapshot.windows.map(\.usedPercent) == [23.5])
 
         // The settings probe opens a second nc stream. It must finish without closing the live stream.
-        let results = PeerBox<RemoteTestOutcome>()
+        let results = StateBox<RemoteTestOutcome>()
         let probe = RemoteConnectionTest.start(host, environment: environment, queue: events.queue) { results.set($0) }
         defer { probe.cancel() }
         let outcome = try await results.wait(until: { _ in true })
@@ -144,7 +144,7 @@ struct PeerEndToEndTests {
     }
 
     private func start(_ provider: PeerProvider, at path: String) async throws {
-        let statuses = PeerBox<PeerSocketStatus>()
+        let statuses = StateBox<PeerSocketStatus>()
         provider.start(at: path) { statuses.set($0) }
         let status = try await statuses.wait(until: { $0.state != .stopped })
         try #require(status.state == .listening, "\(status)")
