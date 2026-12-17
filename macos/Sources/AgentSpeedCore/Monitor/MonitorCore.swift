@@ -153,7 +153,7 @@ final class MonitorCore: RemoteFeedSink, @unchecked Sendable {
         let mailbox = self.mailbox
         let gate = ProgressGate()
         mailbox.post(SnapshotBuilder.placeholder(state: .starting(progress: 0), context: context, now: now))
-        emitPeer(session: session, context: context, seeding: true, progress: 0, now: now)
+        emitPeerProgress(0, now: now)
 
         let cancelled = self.cancelled
         _ = session.seed(
@@ -162,7 +162,7 @@ final class MonitorCore: RemoteFeedSink, @unchecked Sendable {
                 guard gate.admit(value) else { return }
                 let now = Date()
                 mailbox.post(SnapshotBuilder.placeholder(state: .starting(progress: value), context: context, now: now))
-                self?.emitPeer(session: session, context: context, seeding: true, progress: value, now: now)
+                self?.emitPeerProgress(value, now: now)
             },
             isCancelled: { cancelled.withLock { $0 } }
         )
@@ -323,23 +323,26 @@ final class MonitorCore: RemoteFeedSink, @unchecked Sendable {
         snapshot.observedAtMs = observedAtMs
         observedAtMs = nil
         mailbox.post(snapshot, events: events)
-        emitPeer(session: session, context: context, seeding: false, progress: 1, now: now)
+        emitPeer(session: session, context: context, now: now)
     }
 
     private func publishPlaceholder(_ state: MonitorState, session: TranscriptSession) {
         let now = Date()
         let context = SnapshotContext(session: session, todayStartMs: Self.todayStartMs(for: now))
         mailbox.post(SnapshotBuilder.placeholder(state: state, context: context, now: now))
-        emitPeer(session: session, context: context, seeding: false, progress: 1, now: now)
+        emitPeer(session: session, context: context, now: now)
     }
 
     /// Seeding frames carry only progress. A full frame is this computer's engine state, never a remote host's.
-    private func emitPeer(session: TranscriptSession, context: SnapshotContext, seeding: Bool, progress: Double, now: Date) {
+    private func emitPeer(session: TranscriptSession, context: SnapshotContext, now: Date) {
         guard peerFeed.withLock({ $0 }) != nil else { return }
-        let frame = seeding
-            ? PeerLiveFrame.seeding(nowMs: Clock.milliseconds(now), progress: progress)
-            : PeerLiveCapture.frame(session: session, context: context, nowMs: Clock.milliseconds(now))
+        let frame = PeerLiveCapture.frame(session: session, context: context, nowMs: Clock.milliseconds(now))
         peerFeed.withLock { $0 }?(frame)
+    }
+
+    private func emitPeerProgress(_ progress: Double, now: Date) {
+        guard peerFeed.withLock({ $0 }) != nil else { return }
+        peerFeed.withLock { $0 }?(PeerLiveFrame.seeding(nowMs: Clock.milliseconds(now), progress: progress))
     }
 
     // MARK: - Helpers

@@ -146,11 +146,11 @@ enum PeerCommandDecoder {
 enum PeerJSONText {
     static func compact(_ value: JSONValue) -> String {
         switch value {
-        case .null: "null"
-        case .bool(let flag): flag ? "true" : "false"
-        case .number(let literal): literal.text
-        case .string(let text): PeerJSON.quoted(text)
-        case .array(let items): "[" + items.map(compact).joined(separator: ",") + "]"
+        case .null: return "null"
+        case .bool(let flag): return flag ? "true" : "false"
+        case .number(let literal): return literal.text
+        case .string(let text): return PeerJSON.quoted(text)
+        case .array(let items): return "[" + items.map(compact).joined(separator: ",") + "]"
         case .object(let members):
             let body = members.keys.sorted().map { key in
                 PeerJSON.quoted(key) + ":" + compact(members[key] ?? .null)

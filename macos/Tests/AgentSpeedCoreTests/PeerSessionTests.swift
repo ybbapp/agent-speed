@@ -181,7 +181,7 @@ struct PeerSessionTests {
         var live = session()
         _ = live.receive(startLine(), nowMs: now)
         let quiet = live.tick(nowMs: now + PeerLimits.inputSilenceMs)
-        #expect(messages(quiet).contains(.error(RelayError(code: .silence, detail: "no line from the app in time"))))
+        #expect(messages(quiet).contains(.error(RelayError(code: .other("silence"), detail: "no line from the app in time"))))
     }
 
     @Test func historyUsesTheLocalEncoderAndDropsSalt() throws {
