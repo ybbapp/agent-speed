@@ -669,6 +669,11 @@ Checked with `/usr/bin/nc` on macOS: `-U` is a Unix-domain stream socket. Do not
 or `-d`. Stdout is the protocol and is copied while stdin is still open. Stdin EOF does not close the read side;
 `nc` keeps copying until the peer closes the socket, then exits 0.
 
+Line limits stay those of section 5, not a separate 1 MiB cap: `PeerSocketLimits.maxLineBytes` is
+`RelayLineEncoder.maxLineBytes` (4 MiB, so `start` with the price table fits). The outbound high-water mark is 8 MiB,
+enough for one such line to be queued. A longer line closes that connection only. `stop` unlinks the socket and does
+not write a `sharingOff` JSON line; the other Mac sees that from `nc` exiting 1 with no output.
+
 A missing socket, a path that is not a socket, or a socket this user cannot open exits 1 with empty stdout and empty
 stderr, including with `-v`. Do not look for an error string. That result is `sharingOff`: the other Mac's app is
 not running, sharing is off, or the network switch there is off. The status needs the user, retries every 5 minutes
