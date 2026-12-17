@@ -849,6 +849,7 @@ enum StringTable {
         "remote.status.retryIn": Entry("%@，%d 秒後重試", "%@，%d 秒后重试", "%@ — retrying in %d s", "%@。%d 秒後に再試行します"),
         "remote.status.retryingNow": Entry("%@，正在重試…", "%@，正在重试…", "%@ — retrying…", "%@。再試行しています…"),
         "remote.status.seeding": Entry("讀取中… %d%%", "读取中… %d%%", "Reading… %d%%", "読み込み中… %d%%"),
+        "remote.status.sharingOff": Entry("對方未開啟共享 — 請在那台 Mac 的 Agent Speed 開啟共享", "对方未开启共享 — 请在那台 Mac 的 Agent Speed 开启共享", "Sharing is off on that Mac — turn it on in Agent Speed", "相手の Mac で共有がオフです。Agent Speed で共有をオンにしてください"),
         "remote.status.sshMissing": Entry("找不到 /usr/bin/ssh", "找不到 /usr/bin/ssh", "/usr/bin/ssh is missing", "/usr/bin/ssh が見つかりません"),
         "remote.status.unreachable": Entry("無法連線", "无法连接", "Can’t reach the host", "ホストに接続できません"),
         "remote.status.unsupportedSystem": Entry("不支援這個系統（%@），只支援 Linux x86_64 與 ARM64", "不支持这个系统（%@），仅支持 Linux x86_64 与 ARM64", "Unsupported system (%@) — only Linux x86_64 and ARM64", "対応していないシステムです（%@）。Linux x86_64 と ARM64 のみ対応しています"),

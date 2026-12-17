@@ -53,6 +53,7 @@ enum RemoteStatusText {
         case .uploadFailed: l10n("remote.status.uploadFailed")
         case .notExecutable: l10n("remote.status.notExecutable")
         case .versionMismatch: l10n("remote.status.versionMismatch")
+        case .sharingOff: l10n("remote.status.sharingOff")
         case .protocolError: l10n("remote.status.protocolError")
         case .exited: l10n("remote.status.exited")
         case .sshMissing: l10n("remote.status.sshMissing")
