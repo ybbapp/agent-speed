@@ -84,8 +84,10 @@ final class AppSettings {
     /// UPDATES section 3: check GitHub at launch and every 6 h.
     var autoCheckUpdates: Bool { didSet { store(autoCheckUpdates, .autoCheckUpdates) } }
 
-    /// NETWORK 1: off, nothing is ever requested (updates, prices, rates).
+    /// NETWORK 1: off, nothing is ever requested (updates, prices, rates) and this Mac is not shared.
     var networkEnabled: Bool { didSet { store(networkEnabled, .networkEnabled) } }
+    /// REMOTE 13: another Mac may read this Mac over SSH. On by default; the network switch still closes it.
+    var peerShareEnabled: Bool { didSet { store(peerShareEnabled, .peerShareEnabled) } }
     /// NETWORK 3: sync the price table daily.
     var syncPrices: Bool { didSet { store(syncPrices, .syncPrices) } }
     /// The display currency (DESIGN 9): an ISO 4217 code of `currencies.json`.
@@ -199,6 +201,7 @@ final class AppSettings {
             ?? Self.legacyLocations(defaults)
         autoCheckUpdates = defaults.object(forKey: Key.autoCheckUpdates.rawValue) as? Bool ?? true
         networkEnabled = defaults.object(forKey: Key.networkEnabled.rawValue) as? Bool ?? true
+        peerShareEnabled = defaults.object(forKey: Key.peerShareEnabled.rawValue) as? Bool ?? true
         syncPrices = defaults.object(forKey: Key.syncPrices.rawValue) as? Bool ?? true
         currency = CurrencyTable.bundled.currencyOrUSD(defaults.string(forKey: Key.currency.rawValue) ?? "").code
         liveUnit = LiveUnit(rawValue: defaults.string(forKey: Key.liveUnit.rawValue) ?? "") ?? .tokens
@@ -332,11 +335,16 @@ final class AppSettings {
         }
     }
 
+    /// Quota sources a Mac can share that a Linux relay does not serve (REMOTE 13). `RemoteQuotaConfig.forHost` still
+    /// intersects `hostSources`, so a Linux request is unchanged; a Darwin request reads these from `sources` first.
+    static let peerQuotaSources: [SourceKind] = [.claudeDesktop, .devin, .qoder, .qoderCli, .zcode, .workbuddy]
+
     /// The switches every remote host reads with (REMOTE 11.1): enabled sources only; Claude Code is each host's own
     /// switch, and only while Claude Code is enabled.
     var remoteQuotaSwitches: RemoteQuotaSwitches {
-        let sources = RemoteQuotaConfig.hostSources.filter { $0 != .claudeCode && showsQuota($0) }
-        return RemoteQuotaSwitches(sources: Set(sources), grokLive: routeIsOn(.grokBuildLive),
+        let linux = RemoteQuotaConfig.hostSources.filter { $0 != .claudeCode && showsQuota($0) }
+        let darwin = Self.peerQuotaSources.filter(showsQuota)
+        return RemoteQuotaSwitches(sources: Set(linux).union(darwin), grokLive: routeIsOn(.grokBuildLive),
                                    claudeCode: isEnabled(.claudeCode))
     }
 
@@ -365,7 +373,7 @@ final class AppSettings {
         case enabledSources, knownSources
         case sourceLocations
         case autoCheckUpdates
-        case networkEnabled, syncPrices, currency, liveUnit, subscriptionSources, includeSubscriptions
+        case networkEnabled, peerShareEnabled, syncPrices, currency, liveUnit, subscriptionSources, includeSubscriptions
         case heroLastTitle
         case remoteHosts
         case lan

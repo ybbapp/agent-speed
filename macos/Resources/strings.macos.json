@@ -623,5 +623,77 @@
     "zh-Hans": "在“设置 → API → 局域网”开启后，Agent Speed 会让局域网内的设备读取实时速度，并把速度发送到你添加的设备。",
     "en": "When you turn it on in Settings → API → Local Network, Agent Speed lets devices on your network read the live speed and sends it to devices you add.",
     "ja": "「設定 → API → ローカルネットワーク」でオンにすると、Agent Speed はネットワーク内のデバイスにライブ速度を読み取らせ、追加したデバイスへ送信します。"
+  },
+  "mac.remote.share": {
+    "zh-Hant": "共享這台 Mac",
+    "zh-Hans": "共享这台 Mac",
+    "en": "Share This Mac",
+    "ja": "この Mac を共有"
+  },
+  "mac.remote.share.enabled": {
+    "zh-Hant": "讓其他 Mac 讀取",
+    "zh-Hans": "让其他 Mac 读取",
+    "en": "Let other Macs read",
+    "ja": "他の Mac に読み取らせる"
+  },
+  "mac.remote.share.hint": {
+    "zh-Hant": "預設開啟。對方用你已有的 SSH 來讀。",
+    "zh-Hans": "默认开启。对方用你已有的 SSH 来读。",
+    "en": "On by default. The other Mac reads over SSH you already use.",
+    "ja": "既定でオンです。相手はいつもの SSH で読み取ります。"
+  },
+  "mac.remote.share.footnote": {
+    "zh-Hant": "只傳速度、用量和額度，不含對話內容。這台 Mac 不會連出去。",
+    "zh-Hans": "只传速度、用量和额度，不含对话内容。这台 Mac 不会连出去。",
+    "en": "Only speed, usage and quotas are sent, never conversation content. This Mac does not connect out.",
+    "ja": "送られるのは速度、使用量、利用枠だけで、会話の内容は含みません。この Mac から接続することはありません。"
+  },
+  "mac.remote.share.status.listening": {
+    "zh-Hant": "其他 Mac 現在可以透過 SSH 讀取。",
+    "zh-Hans": "其他 Mac 现在可以通过 SSH 读取。",
+    "en": "Other Macs can read this Mac over SSH.",
+    "ja": "他の Mac が SSH で読み取れる状態です。"
+  },
+  "mac.remote.share.status.opening": {
+    "zh-Hant": "正在開啟…",
+    "zh-Hans": "正在打开…",
+    "en": "Opening…",
+    "ja": "開いています…"
+  },
+  "mac.remote.share.status.off": {
+    "zh-Hant": "已關閉。打開上面的開關後，其他 Mac 才能讀取。",
+    "zh-Hans": "已关闭。打开上面的开关后，其他 Mac 才能读取。",
+    "en": "Off. Turn the switch on for other Macs to read this Mac.",
+    "ja": "オフです。上のスイッチをオンにすると、他の Mac が読み取れます。"
+  },
+  "mac.remote.share.status.networkOff": {
+    "zh-Hant": "網路已關閉。到「關於」打開網路後才會共享。",
+    "zh-Hans": "网络已关闭。到“关于”打开网络后才会共享。",
+    "en": "Network access is off. Turn it on in About to share this Mac.",
+    "ja": "ネットワークはオフです。「情報」でオンにすると、この Mac を共有します。"
+  },
+  "mac.remote.share.status.directory": {
+    "zh-Hant": "無法建立 ~/.cache/agent-speed。確認你的帳戶能新建這個資料夾，然後結束再打開 Agent Speed。",
+    "zh-Hans": "无法创建 ~/.cache/agent-speed。确认你的账户能新建这个文件夹，然后退出再打开 Agent Speed。",
+    "en": "Couldn’t create ~/.cache/agent-speed. Make sure your account can create that folder, then quit and reopen Agent Speed.",
+    "ja": "~/.cache/agent-speed を作成できません。このフォルダを作れることを確認し、Agent Speed を終了して開き直してください。"
+  },
+  "mac.remote.share.status.socket": {
+    "zh-Hant": "沒能打開本機連線。結束 Agent Speed 再打開一次。",
+    "zh-Hans": "没能打开本地连接。退出 Agent Speed 再打开一次。",
+    "en": "Couldn’t open the local connection. Quit Agent Speed and open it again.",
+    "ja": "ローカル接続を開けませんでした。Agent Speed を終了して開き直してください。"
+  },
+  "mac.remote.share.status.permission": {
+    "zh-Hant": "本機連線不是只有你能讀寫。結束 Agent Speed 再打開一次。",
+    "zh-Hans": "本地连接不是只有你能读写。退出 Agent Speed 再打开一次。",
+    "en": "The local connection isn’t private to you. Quit Agent Speed and open it again.",
+    "ja": "ローカル接続が自分専用になっていません。Agent Speed を終了して開き直してください。"
+  },
+  "mac.remote.share.status.unavailable": {
+    "zh-Hant": "共享還沒準備好。結束 Agent Speed 再打開一次。",
+    "zh-Hans": "共享还没准备好。退出 Agent Speed 再打开一次。",
+    "en": "Sharing isn’t ready. Quit Agent Speed and open it again.",
+    "ja": "共有の準備ができていません。Agent Speed を終了して開き直してください。"
   }
 }

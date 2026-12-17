@@ -68,6 +68,8 @@ final class AppModel {
     let report: ReportController
     /// The local network feed (DESIGN 14): off until the user turns on the server or adds a target.
     let lan: LanController
+    /// This Mac's SSH share (REMOTE 13). On by default; the network switch and quitting close it.
+    let peer: PeerShareController
     /// Character packs for the `character` orb style (CHARACTERS 2): installed ones, the catalog and downloads.
     let characters: CharacterLibrary
     /// The menu bar intelligence block's thinking line, hidden after its rate has read 0 for 3 s (DESIGN 10).
@@ -136,7 +138,11 @@ final class AppModel {
         report = ReportController(settings: settings, store: store, traffic: traffic, priceBook: priceBook,
                                   appData: Self.appDataDirectory)
         lan = LanController(settings: settings, store: store)
-        quota = QuotaController(settings: settings, store: store, traffic: traffic, data: Self.appDataDirectory)
+        let quotas = QuotaController(settings: settings, store: store, traffic: traffic, data: Self.appDataDirectory)
+        quota = quotas
+        peer = PeerShareController(settings: settings, store: store, quotas: { [weak quotas] in
+            quotas?.peerReadings() ?? .empty
+        })
         report.quotaEntries = { [weak quota] now, origin in quota?.reportEntries(nowMs: now, origin: origin) ?? [] }
         characters = CharacterLibrary.standard(defaults: settings.storage)
         characters.networkEnabled = { [weak settings] in settings?.networkEnabled ?? false }
@@ -253,6 +259,7 @@ final class AppModel {
         report.perfWatchHandler = { [weak monitor] epoch in monitor?.setReportWatch(epoch) }
         report.activate()
         lan.activate()
+        peer.activate()
         loops.append(ObservationLoop { [weak self] in
             guard let self else { return }
             let configuration = self.settings.monitorConfiguration
@@ -358,6 +365,7 @@ final class AppModel {
     }
 
     func shutdown() {
+        peer.shutdown()
         quota.shutdown()
         report.shutdown()
         lan.shutdown()

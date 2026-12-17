@@ -116,6 +116,13 @@ final class QuotaController {
 
     // MARK: Snapshots
 
+    /// Arguments for `PeerQuota.readings(codex:desktop:cli:vendor:apps:signedIn:)` (REMOTE 13). Already fetched:
+    /// no vendor request, no salt, no raw account.
+    func peerReadings() -> PeerQuotaReadings {
+        PeerQuotaReadings(codex: store.liveSnapshot.codexQuota, desktop: desktop, cli: cli, vendor: vendor,
+                          apps: apps, signedIn: signedIn)
+    }
+
     /// The source's quota while its switch is on.
     func snapshot(_ source: SourceKind) -> QuotaSnapshot? {
         guard settings.showsQuota(source) else { return nil }
