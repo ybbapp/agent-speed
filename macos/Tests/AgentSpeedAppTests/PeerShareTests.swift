@@ -22,12 +22,12 @@ struct PeerShareTests {
         #expect(!AppSettings(defaults: settings.storage).peerShareEnabled)
     }
 
-    private func waitFor(at location: SourceLocation = #_sourceLocation, _ condition: () -> Bool) async throws {
+    private func waitFor(sourceLocation: SourceLocation = #_sourceLocation, _ condition: () -> Bool) async throws {
         for _ in 0..<300 {
             if condition() { return }
             try await Task.sleep(for: .milliseconds(10))
         }
-        try #require(condition(), sourceLocation: location)
+        try #require(condition(), sourceLocation: sourceLocation)
     }
 
     @Test func realSocketFollowsSwitchesAndQuit() async throws {
@@ -36,9 +36,14 @@ struct PeerShareTests {
         let monitor = LiveMonitor(store: store, configuration: MonitorConfiguration(enabledSources: []))
         monitor.start()
         defer { monitor.stop() }
-        let root = "/private/tmp/peer-\(UUID().uuidString)"
-        defer { try? FileManager.default.removeItem(atPath: root) }
-        let path = PeerSocketPath.socketPath(home: root)
+        let fm = FileManager.default
+        let temporary = fm.temporaryDirectory
+        let workspace = temporary.appendingPathComponent("opencode", isDirectory: true)
+        let base = fm.fileExists(atPath: workspace.path) ? workspace : temporary
+        let root = base.appendingPathComponent("pa\(UUID().uuidString.prefix(6))", isDirectory: true)
+        try fm.createDirectory(at: root, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
+        defer { try? fm.removeItem(at: root) }
+        let path = PeerSocketPath.socketPath(home: root.path)
         let snapshot = QuotaSnapshot(source: .claudeDesktop, observedMs: 1_780_000_000_000,
                                      windows: [QuotaWindow(kind: .fiveHour, usedPercent: 20, resetsAtMs: nil)])
         let controller = PeerShareController(settings: settings, store: store, quotas: {
@@ -53,7 +58,6 @@ struct PeerShareTests {
                                                              day("2026-12-17", host: "box")], perf: [], analyzed: 7))
         controller.activate(monitor: monitor)
         try await waitFor { controller.phase == .listening }
-        let fm = FileManager.default
         #expect(try fm.attributesOfItem(atPath: path)[.posixPermissions] as? Int == 0o600)
         #expect(try fm.attributesOfItem(atPath: (path as NSString).deletingLastPathComponent)[.posixPermissions] as? Int == 0o700)
         let nc = Process(), input = Pipe(), output = Pipe()
