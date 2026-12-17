@@ -377,11 +377,12 @@ final class PeerBox<Value: Sendable>: @unchecked Sendable {
 
     func wait(until match: (Value) -> Bool, seconds: Double = 5) async throws -> Value {
         let deadline = ContinuousClock.now + .seconds(seconds)
-        while ContinuousClock.now < deadline {
+        while true {
+            // The callback can finish while a busy test executor delays this task's resumption.
             if let found = lock.withLock({ values.last(where: match) }) { return found }
+            if ContinuousClock.now >= deadline { throw PeerSocketTestError.timeout }
             try await Task.sleep(for: .milliseconds(15))
         }
-        throw PeerSocketTestError.timeout
     }
 }
 

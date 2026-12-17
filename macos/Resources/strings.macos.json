@@ -672,6 +672,18 @@
     "en": "Macs share existing quota readings. On Linux the helper sets the Claude Code status line and restores it when turned off.",
     "ja": "Mac は取得済みの利用枠を共有します。Linux では Claude Code のステータスラインを設定し、オフにすると元に戻します。"
   },
+  "mac.remote.quota.claudeCli": {
+    "zh-Hant": "顯示這台主機的 Claude Code 額度",
+    "zh-Hans": "显示这台主机的 Claude Code 额度",
+    "en": "Show Claude Code quota on this host",
+    "ja": "このホストの Claude Code の利用枠を表示"
+  },
+  "mac.remote.quota.claudeCli.confirm.title": {
+    "zh-Hant": "顯示 %@ 的 Claude Code 額度？",
+    "zh-Hans": "显示 %@ 的 Claude Code 额度？",
+    "en": "Show Claude Code quota on %@?",
+    "ja": "%@ の Claude Code の利用枠を表示しますか？"
+  },
   "mac.remote.quota.claudeCli.confirm.message": {
     "zh-Hant": "僅 Linux：小程式會把主機上 %@ 的 statusLine 改成執行它自己。它只把 5h／7d 額度存在主機上，再照常執行你原本的狀態列。原檔會先備份在主機上，關閉這個功能時還原。",
     "zh-Hans": "仅 Linux：小程序会把主机上 %@ 的 statusLine 改成运行它自己。它只把 5h／7d 额度存在主机上，再照常运行你原来的状态栏。原文件会先备份在主机上，关闭这个功能时还原。",
@@ -703,10 +715,10 @@
     "ja": "既定でオンです。相手はいつもの SSH で読み取ります。"
   },
   "mac.remote.share.footnote": {
-    "zh-Hant": "只傳速度、用量和額度，不含對話內容。這台 Mac 不會連出去。",
-    "zh-Hans": "只传速度、用量和额度，不含对话内容。这台 Mac 不会连出去。",
-    "en": "Only speed, usage and quotas are sent, never conversation content. This Mac does not connect out.",
-    "ja": "送られるのは速度、使用量、利用枠だけで、会話の内容は含みません。この Mac から接続することはありません。"
+    "zh-Hant": "分享速度、用量、額度和專案路徑，不含對話內容。共享不會主動連線。",
+    "zh-Hans": "共享速度、用量、额度和项目路径，不含对话内容。共享不会主动发起连接。",
+    "en": "Shares speed, usage, quotas and project paths without conversation content. Sharing never initiates a connection.",
+    "ja": "速度、使用量、利用枠、プロジェクトのパスを共有します。会話内容は含みません。共有のためにこの Mac から接続することはありません。"
   },
   "mac.remote.share.status.listening": {
     "zh-Hant": "其他 Mac 現在可以透過 SSH 讀取。",

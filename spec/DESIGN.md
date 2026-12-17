@@ -4728,8 +4728,8 @@ fit ten tabs in every language). Grouped `Form`:
    `~/.cache/agent-speed`. Other platforms retain `remote.footnote`. Above the list, macOS
    adds Share This Mac (`mac.remote.share`, REMOTE 13): the switch `mac.remote.share.enabled` is on by default and
    is disabled while the network master switch is off, with `mac.remote.share.status.networkOff` telling the user to
-   turn network on in About. `mac.remote.share.footnote` says only speed, usage and quotas are sent and this Mac does
-   not connect out. While the switch is on, one status line: green `listening`, a breathing dot while opening, or red
+   turn network on in About. `mac.remote.share.footnote` mentions speed, usage, quotas and project paths. Sharing never
+   initiates a connection. While the switch is on, one status line: green `listening`, a breathing dot while opening, or red
    for a directory, socket, permission or unavailable failure, each saying what to do next. A Mac that is not sharing
    shows `mac.remote.status.sharingOff` on its host row (needs the user, no countdown): open Agent Speed there and leave
    sharing on.

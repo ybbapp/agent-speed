@@ -65,10 +65,11 @@ final class PeerShareController {
             let provider = PeerProvider(identity: PeerIdentity(version: UpdateConfiguration.bundleVersion,
                                                                arch: PeerIdentity.machineArch))
             server = provider
+            // Stage the existing values before accept: a client can send start and history in one write.
             provider.noteHistory(history)
             publishQuota()
             provider.start(at: path) { [weak self, weak provider] status in
-                Task { @MainActor in
+                DispatchQueue.main.async {
                     guard let self, let provider, self.server === provider else { return }
                     self.updateFeed(provider, connected: status.state == .listening && status.clients > 0)
                     switch status.state {
@@ -91,9 +92,9 @@ final class PeerShareController {
     private func updateFeed(_ provider: PeerProvider, connected: Bool) {
         guard connected != feedAttached else { return }
         if connected {
-            monitor?.setPeerFeed { [weak provider] frame in provider?.note(frame) }
             liveToken = store.addLiveListener { [weak self] _ in self?.publishQuota() }
             publishQuota()
+            monitor?.setPeerFeed { [weak provider] frame in provider?.note(frame) }
         } else {
             detachFeed()
         }
