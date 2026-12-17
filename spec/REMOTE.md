@@ -682,8 +682,8 @@ without a countdown, and tells them to open Agent Speed on that Mac and leave sh
 
 ### 13.3 Settings copy
 
-macOS-only strings are `mac.remote.share.*`. The host-row sentence is the shared key `remote.status.sharingOff`.
-The Linux footnote `remote.footnote` is left as it is.
+macOS uses `mac.remote.*` and `mac.privacy.remote` for Mac and Linux instructions, including
+`mac.remote.status.sharingOff`. Other platforms keep the Linux-only `remote.footnote`.
 
 ## 10. Tests
 
