@@ -69,12 +69,14 @@ struct PeerShareTests {
         controller.activate()
         #expect(fake.paths == ["/tmp/peer.sock"])
         #expect(controller.phase == .listening)
+        #expect(controller.feedAttached)
         #expect(fake.stopped == 0)
 
         settings.peerShareEnabled = false
         controller.apply()
         #expect(fake.stopped == 1)
         #expect(controller.phase == .stopped)
+        #expect(!controller.feedAttached)
 
         settings.peerShareEnabled = true
         settings.networkEnabled = false
@@ -132,6 +134,18 @@ struct PeerShareTests {
         #expect(!model.peer.isActive)
         model.shutdown()
         #expect(!model.peer.isActive)
+    }
+
+    @Test func helloUsesTheBundleVersionAndSendsPerConnection() {
+        #expect(!PeerShareLink.version.isEmpty)
+        #expect(PeerShareLink.arch == "aarch64" || PeerShareLink.arch == "x86_64")
+        #expect(PeerShareLink.account("0123456789abcdef") == "0123456789abcdef")
+        #expect(PeerShareLink.account("0123456789ABCDEF") == nil)
+        #expect(PeerShareLink.account("short") == nil)
+        #expect(PeerShareLink.account(nil) == nil)
+        let sent = PeerShareLink.unicast(["b": Data([2]), "a": Data([1])])
+        #expect(sent.map(\.id) == ["a", "b"])
+        #expect(PeerShareLink.unicast([:]).isEmpty)
     }
 
     @Test func everyStateHasItsOwnSentence() {
