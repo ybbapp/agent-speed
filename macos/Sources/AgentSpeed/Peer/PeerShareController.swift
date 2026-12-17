@@ -9,6 +9,8 @@ final class PeerShareController {
     private(set) var phase: PeerSharePhase = .stopped
     private(set) var opening = false
     private(set) var isActive = false
+    /// True only while `shouldListen` is true. Stop clears it (`LiveMonitor.setPeerFeed(nil)` at integration).
+    private(set) var feedAttached = false
 
     @ObservationIgnored private let settings: AppSettings
     @ObservationIgnored private let store: SpeedStore
@@ -88,6 +90,7 @@ final class PeerShareController {
         let server = make()
         self.server = server
         opening = true
+        feedAttached = true
         let path = path
         server.start(at: path) { [weak self] status in
             let deliver = { @MainActor in
@@ -109,6 +112,7 @@ final class PeerShareController {
     }
 
     private func stopServer() {
+        feedAttached = false
         opening = false
         phase = .stopped
         server?.stop()
