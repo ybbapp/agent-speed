@@ -94,6 +94,10 @@ public struct PeerConnections {
 
     public mutating func closed(_ id: PeerSocketClientID) {
         sessions[id] = nil
+        if sessions.isEmpty {
+            frame = nil
+            seeding = nil
+        }
     }
 
     private mutating func take(_ id: PeerSocketClientID) -> PeerSession? {

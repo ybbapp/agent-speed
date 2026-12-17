@@ -85,7 +85,8 @@ struct RemoteConnectionTestTests {
         }
         defer { test.cancel() }
         for _ in 0..<4 { queue.sync {} }
-        let peer = try #require(transport.launched.first(where: \.isPeer))
+        let launchedPeer = transport.launched.first(where: \.isPeer)
+        let peer = try #require(launchedPeer)
         #expect(peer.writtenTypes == ["start"] && !peer.isInputClosed)
         #expect(outcomes.all.isEmpty)
         peer.send(RelayLines.hello())

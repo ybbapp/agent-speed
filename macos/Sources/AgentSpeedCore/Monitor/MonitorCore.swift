@@ -109,9 +109,9 @@ final class MonitorCore: RemoteFeedSink, @unchecked Sendable {
     func setPeerFeed(_ feed: (@Sendable (PeerLiveFrame) -> Void)?) {
         peerFeed.withLock { $0 = feed }
         guard feed != nil else { return }
-        // Without local roots there is no periodic publish to seed a newly enabled share.
+        // Seed a new reader immediately, even when no local roots are available and ticks are paused.
         queue.async { [weak self] in
-            guard let self, let session, !isLive else { return }
+            guard let self, let session, !isCancelled else { return }
             let now = Date()
             emitPeer(session: session, context: SnapshotContext(session: session, todayStartMs: Self.todayStartMs(for: now)), now: now)
         }
@@ -342,13 +342,11 @@ final class MonitorCore: RemoteFeedSink, @unchecked Sendable {
 
     /// Seeding frames carry only progress. A full frame is this computer's engine state, never a remote host's.
     private func emitPeer(session: TranscriptSession, context: SnapshotContext, now: Date) {
-        guard peerFeed.withLock({ $0 }) != nil else { return }
-        let frame = PeerLiveCapture.frame(session: session, context: context, nowMs: Clock.milliseconds(now))
-        peerFeed.withLock { $0 }?(frame)
+        guard let feed = peerFeed.withLock({ $0 }) else { return }
+        feed(PeerLiveCapture.frame(session: session, context: context, nowMs: Clock.milliseconds(now)))
     }
 
     private func emitPeerProgress(_ progress: Double, now: Date) {
-        guard peerFeed.withLock({ $0 }) != nil else { return }
         peerFeed.withLock { $0 }?(PeerLiveFrame.seeding(nowMs: Clock.milliseconds(now), progress: progress))
     }
 

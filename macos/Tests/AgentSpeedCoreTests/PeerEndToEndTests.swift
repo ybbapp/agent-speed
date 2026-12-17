@@ -73,6 +73,17 @@ struct PeerEndToEndTests {
         #expect(reading.hostId == host.id && reading.snapshot.source == .claudeDesktop && reading.running && reading.signedIn)
         #expect(reading.snapshot.windows.map(\.usedPercent) == [23.5])
 
+        // The settings probe opens a second nc stream. It must finish without closing the live stream.
+        let results = PeerBox<RemoteTestOutcome>()
+        let probe = RemoteConnectionTest.start(host, environment: environment, queue: events.queue) { results.set($0) }
+        defer { probe.cancel() }
+        let outcome = try await results.wait(until: { _ in true })
+        guard case .supported(let system, _) = outcome else {
+            Issue.record("Peer probe failed: \(outcome)")
+            return
+        }
+        #expect(system.hasPrefix("Darwin "))
+
         // Feed an actual imported record back alongside a local live completion.
         let liveMs = Clock.milliseconds(Date())
         let live = response("live", agent: local, endMs: liveMs)

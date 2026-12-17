@@ -27,8 +27,8 @@ DESIGN 13. Status: implemented by the macOS, Windows and Linux desktop apps; pla
   Code status line of a host where the user turned the bridge on (11.3). It opens network connections only for the
   quota requests of 11.4, which the app's switches allow. It runs another program only as that status line helper,
   passing the user's previous status line through.
-- **Supported hosts**: Linux on `x86_64` and `aarch64`, any distribution (the relay is a static executable). Other
-  systems report `unsupportedSystem` (4.5).
+- **Supported hosts**: Linux on `x86_64` and `aarch64`, any distribution (the relay is a static executable).
+  The Mac app also reads other Macs over SSH (13). Other systems report `unsupportedSystem` (4.5).
 
 ## 2. Hosts
 
@@ -161,7 +161,8 @@ The relay lives on the host as `<folder>/agent-speed-relay-<version>-<arch>-<has
 `aarch64` and `<hash12>` the first 12 hex digits of its SHA-256.
 
 1. **Probe**: `uname -s -m`, then the SHA-256 of every existing `agent-speed-relay-*` in the folder (`sha256sum`, else
-   `shasum -a 256`, else `openssl dgst -sha256 -r`). Not `Linux` → `unsupportedSystem`; machine not `x86_64` /
+   `shasum -a 256`, else `openssl dgst -sha256 -r`). The Mac app takes the Darwin path (13) before checking hash
+   tools. Otherwise, not `Linux` → `unsupportedSystem`; machine not `x86_64` /
    `amd64` / `aarch64` / `arm64` → `unsupportedSystem`; no hash tool → `cannotVerify`.
 2. If the expected file exists with the expected hash, go to 4.3.
 3. **Upload**: one command creates the folder (`umask 077`, `mkdir -p`), writes stdin to `<folder>/.upload-<pid>`,
@@ -423,7 +424,7 @@ deduplicate, 7).
 
 ## 9. Security
 
-- No listening socket anywhere; the transport is the user's SSH session.
+- SSH is the only network transport. The Mac share uses a same-user Unix socket on the host (13).
 - The app runs only `/usr/bin/ssh` with an argument vector and validated values (2.1); remote commands are fixed
   strings with validated, unquoted-safe parts (4.1).
 - The relay executable is the one bundled in the signed app, verified by SHA-256 on the host before it runs (4.2);
@@ -647,7 +648,8 @@ Quitting the app closes the socket too.
 
 The socket is `$HOME/.cache/agent-speed/peer.sock`. The directory is mode 0700 and the socket is mode 0600. `stop`
 unlinks it; a file left by a crash is replaced on the next start. It is a Unix socket only: no TCP listener, no
-reverse SSH and no separate process.
+reverse SSH and no separate collector. The server checks the connecting uid with `getpeereid`. When no client
+is connected the monitor has no peer feed and the session timer is idle. History is encoded only on request.
 
 What is served is already in the app:
 
@@ -666,8 +668,9 @@ The remote command (`PeerSocketPath.remoteCommand`; the SSH shell expands `$HOME
 ```
 
 Checked with `/usr/bin/nc` on macOS: `-U` is a Unix-domain stream socket. Do not add `-u` (datagram), `-l` (listen)
-or `-d`. Stdout is the protocol and is copied while stdin is still open. Stdin EOF does not close the read side;
-`nc` keeps copying until the peer closes the socket, then exits 0.
+or `-d`. Keep stdin open. Test Connection sends `start` and waits for `hello` before closing its own SSH session.
+The live connection uses a separate stream and keeps stdin open for pings and requests. The server closes a client
+when it sees EOF. The app sends no account salt to a Mac. A quota switch change updates only that client's readings.
 
 Line limits stay those of section 5, not a separate 1 MiB cap: `PeerSocketLimits.maxLineBytes` is
 `RelayLineEncoder.maxLineBytes` (4 MiB, so `start` with the price table fits). The outbound high-water mark is 8 MiB,

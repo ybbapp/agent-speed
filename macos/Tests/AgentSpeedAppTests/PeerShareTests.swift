@@ -58,6 +58,7 @@ struct PeerShareTests {
                                                              day("2026-12-17", host: "box")], perf: [], analyzed: 7))
         controller.activate(monitor: monitor)
         try await waitFor { controller.phase == .listening }
+        #expect(!controller.feedAttached)
         #expect(try fm.attributesOfItem(atPath: path)[.posixPermissions] as? Int == 0o600)
         #expect(try fm.attributesOfItem(atPath: (path as NSString).deletingLastPathComponent)[.posixPermissions] as? Int == 0o700)
         let nc = Process(), input = Pipe(), output = Pipe()
@@ -90,9 +91,11 @@ struct PeerShareTests {
         #expect(text.contains("2026-12-18"))
         #expect(!text.contains("2026-12-17"))
         #expect(text.contains("\"analyzed\":7"))
+        #expect(controller.feedAttached)
         settings.peerShareEnabled = false
         try await waitFor { !fm.fileExists(atPath: path) && !nc.isRunning }
         #expect(controller.phase == .stopped)
+        #expect(!controller.feedAttached)
         settings.peerShareEnabled = true
         try await waitFor { controller.phase == .listening }
         settings.networkEnabled = false
@@ -105,6 +108,7 @@ struct PeerShareTests {
         controller.activate(monitor: monitor)
         #expect(!fm.fileExists(atPath: path))
         #expect(controller.phase == .stopped)
+        #expect(!controller.feedAttached)
     }
 
     @Test func anInactiveAppDoesNotOpenTheSocket() {

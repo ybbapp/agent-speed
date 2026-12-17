@@ -9,6 +9,7 @@ enum PeerSharePhase: Equatable { case stopped, listening, failed(PeerShareFailur
 final class PeerShareController {
     private(set) var phase: PeerSharePhase = .stopped
     private(set) var isActive = false
+    var feedAttached: Bool { liveToken != nil }
     var opening: Bool { phase == .stopped && isActive }
 
     private let settings: AppSettings
@@ -65,17 +66,15 @@ final class PeerShareController {
                                                                arch: PeerIdentity.machineArch))
             server = provider
             provider.noteHistory(history)
-            monitor?.setPeerFeed { [weak provider] frame in provider?.note(frame) }
-            liveToken = store.addLiveListener { [weak self] _ in self?.publishQuota() }
             publishQuota()
             provider.start(at: path) { [weak self, weak provider] status in
                 Task { @MainActor in
                     guard let self, let provider, self.server === provider else { return }
+                    self.updateFeed(provider, connected: status.state == .listening && status.clients > 0)
                     switch status.state {
                     case .stopped: self.phase = .stopped
                     case .listening: self.phase = .listening
                     case .failed:
-                        self.monitor?.setPeerFeed(nil)
                         switch status.failure {
                         case .directoryNotOwned, .directoryNotPrivate: self.phase = .failed(.directory)
                         case .symlinkRefused, .socketNotOwned: self.phase = .failed(.permission)
@@ -88,6 +87,18 @@ final class PeerShareController {
         } else { publishQuota() }
     }
 
+    /// Listening is the default. Copy engine state only while a client is actually reading it.
+    private func updateFeed(_ provider: PeerProvider, connected: Bool) {
+        guard connected != feedAttached else { return }
+        if connected {
+            monitor?.setPeerFeed { [weak provider] frame in provider?.note(frame) }
+            liveToken = store.addLiveListener { [weak self] _ in self?.publishQuota() }
+            publishQuota()
+        } else {
+            detachFeed()
+        }
+    }
+
     private func publishQuota() {
         let readings = quotas()
         guard readings != lastQuota else { return }
@@ -95,10 +106,14 @@ final class PeerShareController {
         server?.noteQuota(readings)
     }
 
-    private func stopServer() {
+    private func detachFeed() {
         if let liveToken { store.removeLiveListener(liveToken) }
         liveToken = nil
         monitor?.setPeerFeed(nil)
+    }
+
+    private func stopServer() {
+        detachFeed()
         server?.stop()
         server = nil
         lastQuota = nil

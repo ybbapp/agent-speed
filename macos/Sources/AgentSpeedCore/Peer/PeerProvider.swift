@@ -9,8 +9,18 @@ public final class PeerProvider: @unchecked Sendable {
     public init(identity: PeerIdentity) {
         peers = PeerConnections(identity: identity)
         timer = DispatchSource.makeTimerSource(queue: socket.queue)
-        socket.onClient = { [weak self] id in self?.peers.opened(id, nowMs: Clock.milliseconds(Date())) }
-        socket.onClientClosed = { [weak self] id, _ in self?.peers.closed(id) }
+        socket.onClient = { [weak self] id in
+            guard let self else { return }
+            if peers.ids.isEmpty {
+                timer.schedule(deadline: .now() + .milliseconds(250), repeating: .milliseconds(250))
+            }
+            peers.opened(id, nowMs: Clock.milliseconds(Date()))
+        }
+        socket.onClientClosed = { [weak self] id, _ in
+            guard let self else { return }
+            peers.closed(id)
+            if peers.ids.isEmpty { timer.schedule(deadline: .distantFuture) }
+        }
         socket.onLine = { [weak self] id, line in
             guard let self else { return }
             if let data = peers.line(id, line, nowMs: Clock.milliseconds(Date())) { socket.send(data, to: id) }
@@ -22,7 +32,6 @@ public final class PeerProvider: @unchecked Sendable {
             send(peers.tick(nowMs: Clock.milliseconds(Date())))
             for id in before.subtracting(peers.ids) { socket.close(id) }
         }
-        timer.schedule(deadline: .now() + .milliseconds(250), repeating: .milliseconds(250))
         timer.resume()
     }
 
@@ -32,8 +41,8 @@ public final class PeerProvider: @unchecked Sendable {
     }
 
     public func stop() {
-        timer.cancel()
         socket.stop()
+        timer.cancel()
     }
 
     public func note(_ frame: PeerLiveFrame) {
