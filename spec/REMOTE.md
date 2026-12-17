@@ -632,6 +632,54 @@ from the distro's network under the app's `network` flag), the life cycle (4.4: 
 silence), removing (2.4) and the limits (3.4, 5.6) are those of an SSH host. The network master switch does not stop a
 WSL host (2.3).
 
+## 13. macOS to macOS
+
+Linux and Windows are unchanged (sections 3–12): a Linux host still gets the relay, and a WSL distro still uses
+`wsl.exe`. Two Macs that are both running Agent Speed do not upload a Darwin relay and do not collect a second time.
+The Mac that is watched serves the numbers its own app already has. The other Mac reads them with the SSH command it
+already uses.
+
+### 13.1 Sharing this Mac
+
+The setting `peerShareEnabled` (UserDefaults, absent means on) is Settings → Remote Hosts → Share This Mac. It does
+nothing while `networkEnabled` is off: the socket is closed and the row says to turn the network switch on in About.
+Quitting the app closes the socket too.
+
+The socket is `$HOME/.cache/agent-speed/peer.sock`. The directory is mode 0700 and the socket is mode 0600. `stop`
+unlinks it; a file left by a crash is replaced on the next start. It is a Unix socket only: no TCP listener, no
+reverse SSH and no separate process.
+
+What is served is already in the app:
+
+- live agents and completed responses on this computer (`host == local`), not totals that include other hosts;
+- this computer's `HistoryAnalyzer` days and performance records, before remote hosts are merged into the history
+  window, with `filesAnalyzed` (0 before a finished run);
+- quota snapshots already read (Codex, Claude Desktop, the Claude CLI and the vendor readings), plus which apps run
+  and which are signed in. No new vendor request, no salt and no raw account.
+
+### 13.2 How the other Mac reads
+
+The remote command (`PeerSocketPath.remoteCommand`; the SSH shell expands `$HOME`):
+
+```
+/usr/bin/nc -U "$HOME/.cache/agent-speed/peer.sock"
+```
+
+Checked with `/usr/bin/nc` on macOS: `-U` is a Unix-domain stream socket. Do not add `-u` (datagram), `-l` (listen)
+or `-d`. Stdout is the protocol and is copied while stdin is still open. Stdin EOF does not close the read side;
+`nc` keeps copying until the peer closes the socket, then exits 0.
+
+A missing socket, a path that is not a socket, or a socket this user cannot open exits 1 with empty stdout and empty
+stderr, including with `-v`. Do not look for an error string. That result is `sharingOff`: the other Mac's app is
+not running, sharing is off, or the network switch there is off. The status needs the user, retries every 5 minutes
+without a countdown, and tells them to open Agent Speed on that Mac and leave sharing on. Darwin is not
+`unsupportedSystem`. A protocol version mismatch stays `versionMismatch`.
+
+### 13.3 Settings copy
+
+macOS-only strings are `mac.remote.share.*`. The host-row sentence is the shared key `remote.status.sharingOff`.
+The Linux footnote `remote.footnote` is left as it is.
+
 ## 10. Tests
 
 - **Relay**: protocol encoding unit tests; the quota fixtures of QUOTAS 11 through the relay's readers, its helper

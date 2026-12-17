@@ -50,7 +50,7 @@ struct QuotaPhaseTwoTests {
         #expect(reloaded.showsQuota(.qoderCli) && reloaded.showsQuota(.qoder))
         reloaded.quotaGrokBuild = false
         #expect(!reloaded.quotaRoutes.contains(.grokBuildLive))
-        #expect(reloaded.remoteQuotaSwitches.sources == [.codex, .antigravity, .kimi, .gemini, .droid])
+        #expect(reloaded.remoteQuotaSwitches.sources == [.codex, .claudeDesktop, .devin, .antigravity, .kimi, .gemini, .droid, .qoder, .qoderCli])
         #expect(!reloaded.remoteQuotaSwitches.grokLive)
         #expect(defaults.dictionaryRepresentation().keys.allSatisfy { !$0.lowercased().contains("zcodekey") })
     }

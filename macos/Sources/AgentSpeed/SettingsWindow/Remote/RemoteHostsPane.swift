@@ -15,6 +15,7 @@ struct RemoteHostsPane: View {
         let document = model.settings.remoteHosts
         let names = document.displayNames()
         Form {
+            PeerShareSection(model: model)
             Section {
                 if document.hosts.isEmpty {
                     RemoteHostsEmptyState(model: model) { editing = RemoteHostDraft() }
