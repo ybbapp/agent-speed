@@ -11,6 +11,23 @@ public struct PeerHistoryPerf: Equatable, Sendable {
     }
 }
 
+/// This computer's latest daily history, without other hosts. `HistoryService.localPeerHistory()` publishes it
+/// from the analysis it already ran.
+public struct PeerLocalHistory: Equatable, Sendable {
+    public var days: [DailyUsage]
+    public var perf: [PerfDayRecord]
+    /// Files of the last completed run; 0 before one finishes.
+    public var analyzed: Int
+
+    public init(days: [DailyUsage], perf: [PerfDayRecord], analyzed: Int) {
+        self.days = days
+        self.perf = perf
+        self.analyzed = analyzed
+    }
+
+    public static let empty = PeerLocalHistory(days: [], perf: [], analyzed: 0)
+}
+
 /// One local day ready to send (REMOTE 5.2, 5.4). `aggregateJSON` is the exact `aggregate` text.
 public struct PeerHistoryDay: Equatable, Sendable {
     public var day: String
@@ -33,10 +50,9 @@ public struct PeerHistoryDay: Equatable, Sendable {
 
 /// This computer's daily history as relay lines (REMOTE 5.2 `historyDay` / `historyPerf` / `historyDone`, 8.2).
 ///
-/// Encodes rows the history analyzer already produced. It does not read logs. Rows of another host are dropped
-/// (`DailyUsage.host` other than `local`): pass the analyzer's own days, never `HistoryStore.days`. Performance
-/// records have no host of their own, so pass the analyzer's own records, never `HistoryStore.perfRecords` (those
-/// pool every machine). Nothing here is a transcript, path, credential or raw session.
+/// Encodes rows the history analyzer already produced. It does not read logs. Pass `HistoryService.localPeerHistory()`:
+/// `HistoryStore.days` mixes in other hosts, and `HistoryStore.perfRecords` pools them. Rows of another host are
+/// still dropped. Nothing here is a transcript, path, credential or raw session.
 public enum PeerHistory {
     /// Local days, including a day that has performance records but no aggregate (an empty aggregate, REMOTE 5.2).
     /// Days outside 2000–2100, or a day whose line would exceed 1 MiB, are left out. Digests are REMOTE 5.4.

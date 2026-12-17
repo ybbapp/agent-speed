@@ -23,6 +23,12 @@ public final class HistoryService {
     private var worker: HistoryWorker?
     /// Receives the quota estimate's share of the history after each complete run (QUOTAS 10.3), on the history queue.
     public var estimateSink: (@Sendable (QuotaEstimateHistory) -> Void)?
+
+    /// This computer's latest days and performance records, without other hosts. Empty before the first published
+    /// run. Does not analyse again: it is the snapshot `PeerHistory` encodes.
+    public func localPeerHistory() -> PeerLocalHistory {
+        worker?.localPeerHistory() ?? .empty
+    }
     private var peakTimer: Timer?
     private var recordedPeak: (day: String, value: Double)?
 
@@ -177,6 +183,8 @@ final class HistoryWorker: @unchecked Sendable {
 
     /// The analyzer's `perfVersion` and the remote rows' version last published; nil before the first.
     private var publishedPerf: PerfStamp?
+    /// Local days and records last published, without remote hosts. Read from any thread.
+    private let localExport = OSAllocatedUnfairLock(initialState: PeerLocalHistory.empty)
     /// A binding save is queued (bindings arrive in bursts while a day's responses are priced).
     private let bindingSaveQueued = OSAllocatedUnfairLock(initialState: false)
     let queue = DispatchQueue(label: "app.agentspeed.history", qos: .utility)
@@ -262,6 +270,7 @@ final class HistoryWorker: @unchecked Sendable {
             control.withLock { $0.pendingClears -= 1 }
             analyzer = nil
             publishedPerf = nil
+            localExport.withLock { $0 = .empty }
             remoteLedger.reset()
             pricing.clearBindings()
             HistoryDatabase.delete(at: storePath)
@@ -342,6 +351,7 @@ final class HistoryWorker: @unchecked Sendable {
                      days: withDays)
             }
             guard !report.cancelled else { return }
+            localExport.withLock { $0.analyzed = report.filesAnalyzed }
             post(.ready(updatedAt: Date()), days: true)
             postPerf()
             if let estimatePublisher, let history = analyzer.estimateHistory { estimatePublisher(history) }
@@ -351,6 +361,11 @@ final class HistoryWorker: @unchecked Sendable {
         }
     }
 
+    /// The latest local rows, without taking the history queue.
+    func localPeerHistory() -> PeerLocalHistory {
+        localExport.withLock { $0 }
+    }
+
     /// The local days and every host's (REMOTE 8.3) of the enabled sources; remote rows carry the day's live peak too.
     func post(_ state: HistoryState, days includeDays: Bool) {
         lastState = state
@@ -358,7 +373,9 @@ final class HistoryWorker: @unchecked Sendable {
         var hostNames: [String: String]?
         if includeDays, let analyzer {
             let sources = configuration.enabledSources
-            days = RemoteHistoryMerge.days(local: analyzer.days(sources: sources),
+            let local = analyzer.days(sources: sources)
+            localExport.withLock { $0.days = local }
+            days = RemoteHistoryMerge.days(local: local,
                                            remote: remoteLedger.rows.usage(sources: sources, peak: analyzer.peak(forDay:)))
             hostNames = remoteLedger.rows.names
         }
@@ -378,8 +395,9 @@ final class HistoryWorker: @unchecked Sendable {
         guard publishedPerf != stamp, let stored = try? analyzer.perfRecords() else { return }
         publishedPerf = stamp
         let sources = configuration.enabledSources
-        let records = RemoteHistoryMerge.perf(local: stored.filter { sources.contains($0.source) },
-                                              remote: remoteLedger.rows.perfRecords(sources: sources))
+        let local = stored.filter { sources.contains($0.source) }
+        localExport.withLock { $0.perf = local }
+        let records = RemoteHistoryMerge.perf(local: local, remote: remoteLedger.rows.perfRecords(sources: sources))
         let publisher = perfPublisher
         let control = self.control
         DispatchQueue.main.async {

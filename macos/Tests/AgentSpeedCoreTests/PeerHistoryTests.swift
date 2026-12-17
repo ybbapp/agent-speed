@@ -117,6 +117,12 @@ struct PeerHistoryTests {
                                                          perf: [(model: perf.model, json: perf.recordJSON)]))
     }
 
+    @Test @MainActor func localPeerHistoryIsEmptyBeforeTheServiceStarts() {
+        let service = HistoryService(store: HistoryStore(),
+                                     storeURL: URL(fileURLWithPath: "/private/tmp/agent-speed-peer-history-unused.sqlite"))
+        #expect(service.localPeerHistory() == .empty)
+    }
+
     @Test func aModelTheDecoderWouldRejectIsOmitted() throws {
         let day = DailyUsage(
             day: "2026-11-03", source: .codex, totals: TokenTotals(requests: 1), measuredOutput: 0, measuredMs: 0,
