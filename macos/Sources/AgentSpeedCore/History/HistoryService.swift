@@ -29,6 +29,7 @@ public final class HistoryService {
     public func localPeerHistory() -> PeerLocalHistory {
         worker?.localPeerHistory() ?? .empty
     }
+    public var onPeerHistory: (@MainActor (PeerLocalHistory) -> Void)?
     private var peakTimer: Timer?
     private var recordedPeak: (day: String, value: Double)?
 
@@ -79,9 +80,11 @@ public final class HistoryService {
         guard worker == nil else { return }
         let worker = HistoryWorker(storePath: storeURL.path, configuration: configuration, pricing: pricing,
                                    requestRemoteHistory: { [weak remote] in remote?.request(hostId: $0, digests: $1) }
-        ) { [weak store] state, days, hostNames in
+        ) { [weak store, weak self] state, days, hostNames in
             store?.publish(state: state, days: days, hostNames: hostNames)
-        } perf: { [weak store] records in
+            if let self { self.onPeerHistory?(self.localPeerHistory()) }
+        } perf: { [weak store, weak self] records in
+            if let self { self.onPeerHistory?(self.localPeerHistory()) }
             store?.publish(perfRecords: records)
         } remote: { [weak store] tooLarge in
             store?.publish(remoteTooLarge: tooLarge)

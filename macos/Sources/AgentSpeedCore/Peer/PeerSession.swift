@@ -181,6 +181,7 @@ public struct PeerSession {
                 guard started, var config else { continue }
                 config.quota = quota
                 self.config = config
+                appendQuota(&lines)
                 configOut = config
             }
         }
@@ -404,7 +405,8 @@ public struct PeerSession {
 
     private mutating func appendQuota(_ lines: inout [Data]) {
         guard started else { return }
-        let batch = PeerQuota.lines(readings: quotaReadings, previous: quotaSent, bridge: quotaBridge,
+        let requested = config?.quota?.sources ?? []
+        let batch = PeerQuota.lines(readings: quotaReadings.filter { requested.contains($0.source) }, previous: quotaSent, bridge: quotaBridge,
                                      previousBridge: quotaBridgeSent)
         quotaSent = batch.sent
         quotaBridgeSent = batch.bridge
@@ -419,7 +421,7 @@ public struct PeerSession {
             while line.last == 0x0A || line.last == 0x0D { line.removeLast() }
             guard !line.isEmpty else { continue }
             if let salt, !salt.isEmpty, String(decoding: line, as: UTF8.self).contains(salt) { continue }
-            guard case .message(let message) = RelayLineDecoder(hostId: RemoteHost.localId).decode(line),
+            guard case .message(let message) = RelayLineDecoder(hostId: RemoteHost.localId, quotaSources: Set(RemoteQuotaConfig.hostSources + RemoteQuotaConfig.peerSources)).decode(line),
                   Self.supplement(message) else { continue }
             out.append(line + Data([0x0A]))
         }

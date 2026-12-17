@@ -218,12 +218,13 @@ struct PeerSessionTests {
 
     @Test func receiveLineFeedsOneClient() {
         var hub = PeerConnections(identity: PeerIdentity(version: "1.2.3", arch: "aarch64"))
-        hub.opened("a", nowMs: now)
-        let bytes = hub.line("a", Data(startLine(sources: "").dropLast()), nowMs: now)
+        let id = PeerSocketClientID(rawValue: 1)
+        hub.opened(id, nowMs: now)
+        let bytes = hub.line(id, Data(startLine(sources: "").dropLast()), nowMs: now)
         let text = bytes.map { String(decoding: $0, as: UTF8.self) } ?? ""
         #expect(text.contains("\"t\":\"hello\""))
-        #expect(PeerSharing.mayListen(networkEnabled: false) == false)
-        #expect(PeerSharing.mayListen(networkEnabled: true))
+        #expect(PeerSocketServer.shouldListen(networkEnabled: false) == false)
+        #expect(PeerSocketServer.shouldListen(networkEnabled: true))
     }
 }
 

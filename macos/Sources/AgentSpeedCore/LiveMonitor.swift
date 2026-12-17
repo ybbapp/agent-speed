@@ -65,7 +65,7 @@ public final class LiveMonitor {
         core?.setPerfHistory(records)
     }
 
-    /// Starts or stops the local-only peer feed. Set it only while `PeerSharing.mayListen` is true.
+    /// Starts or stops the local-only peer feed. Set it only while `PeerSocketServer.shouldListen` is true.
     public func setPeerFeed(_ feed: (@Sendable (PeerLiveFrame) -> Void)?) {
         peerFeed = feed
         core?.setPeerFeed(feed)

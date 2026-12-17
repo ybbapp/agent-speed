@@ -22,106 +22,82 @@ struct PeerShareTests {
         #expect(!AppSettings(defaults: settings.storage).peerShareEnabled)
     }
 
-    @Test func theSocketPathAndCommandAreFixed() {
-        #expect(PeerShareLocation.path(home: "/Users/zoe") == "/Users/zoe/.cache/agent-speed/peer.sock")
-        #expect(PeerShareLocation.directoryMode == 0o700)
-        #expect(PeerShareLocation.socketMode == 0o600)
-        #expect(PeerShareLocation.remoteCommand == "/usr/bin/nc -U \"$HOME/.cache/agent-speed/peer.sock\"")
-        #expect(PeerShareController.shouldListen(networkEnabled: true, sharingEnabled: true))
-        #expect(!PeerShareController.shouldListen(networkEnabled: false))
-        #expect(!PeerShareController.shouldListen(networkEnabled: true, sharingEnabled: false))
+    private func waitFor(_ condition: () -> Bool) async throws {
+        for _ in 0..<300 {
+            if condition() { return }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try #require(condition())
     }
 
-    @Test func liveSamplesKeepThisComputerOnly() {
-        let now = Date(timeIntervalSince1970: 1_780_000_000)
-        var snapshot = SpeedSnapshot.empty
-        snapshot.timestamp = now
-        snapshot.today = TokenTotals(output: 90)
-        snapshot.live = Rate(output: 9)
-        snapshot.agents = [agent("local-agent"), agent("remote-agent", host: "box")]
-        snapshot.hosts = [
-            HostStatus(id: RemoteHost.localId, name: "local", live: Rate(output: 1), today: TokenTotals(output: 4),
-                       isConnected: true),
-            HostStatus(id: "box", name: "box", live: Rate(output: 8), today: TokenTotals(output: 80), isConnected: true),
-        ]
-        let local = ResponseSummary(source: .codex, project: "app", model: nil, outputTokens: 3, totalTokens: 5,
-                                     duration: 1, speed: 3, endedAt: now)
-        let remote = ResponseSummary(source: .codex, project: "app", model: nil, outputTokens: 9, totalTokens: 9,
-                                      duration: 1, speed: 9, endedAt: now, host: "box")
-        let sample = PeerLiveSample.make(snapshot, events: [.responseCompleted(local), .responseCompleted(remote), .newPeak(1)])
-        #expect(sample.agents.map(\.id) == ["local-agent"])
-        #expect(sample.today.output == 4)
-        #expect(sample.live.output == 1)
-        #expect(sample.completed.map(\.outputTokens) == [3])
-
-        snapshot.hosts = []
-        let whole = PeerLiveSample.make(snapshot, events: [])
-        #expect(whole.today.output == 90)
-        #expect(whole.live.output == 9)
-    }
-
-    @Test func theServerFollowsTheSwitchesAndQuit() {
+    @Test func realSocketFollowsSwitchesAndQuit() async throws {
         let settings = Self.settings()
         let store = SpeedStore()
-        let fake = FakePeer()
-        let controller = PeerShareController(settings: settings, store: store, quotas: { .empty },
-                                              path: "/tmp/peer.sock", make: { fake })
-        controller.activate()
-        #expect(fake.paths == ["/tmp/peer.sock"])
-        #expect(controller.phase == .listening)
-        #expect(controller.feedAttached)
-        #expect(fake.stopped == 0)
-
+        let monitor = LiveMonitor(store: store)
+        let root = "/tmp/peer-\(UUID().uuidString)"
+        defer { try? FileManager.default.removeItem(atPath: root) }
+        let path = PeerSocketPath.socketPath(home: root)
+        let snapshot = QuotaSnapshot(source: .claudeDesktop, observedMs: 1_780_000_000_000,
+                                     windows: [QuotaWindow(kind: .fiveHour, usedPercent: 20, resetsAtMs: nil)])
+        let controller = PeerShareController(settings: settings, store: store, quotas: {
+            PeerQuota.readings(desktop: snapshot)
+        }, path: path)
+        defer { controller.shutdown() }
+        func day(_ date: String, host: String) -> DailyUsage {
+            DailyUsage(day: date, source: .codex, totals: TokenTotals(output: 2), measuredOutput: 2,
+                       measuredMs: 1, unfinalized: 0, agents: 1, peak: nil, models: [], host: host)
+        }
+        controller.noteLocalHistory(PeerLocalHistory(days: [day("2026-12-18", host: RemoteHost.localId),
+                                                             day("2026-12-17", host: "box")], perf: [], analyzed: 7))
+        controller.activate(monitor: monitor)
+        try await waitFor { controller.phase == .listening }
+        let fm = FileManager.default
+        #expect(try fm.attributesOfItem(atPath: path)[.posixPermissions] as? Int == 0o600)
+        #expect(try fm.attributesOfItem(atPath: (path as NSString).deletingLastPathComponent)[.posixPermissions] as? Int == 0o700)
+        let nc = Process(), input = Pipe(), output = Pipe()
+        nc.executableURL = URL(fileURLWithPath: PeerSocketPath.ncExecutable)
+        nc.arguments = ["-U", path]
+        nc.standardInput = input
+        nc.standardOutput = output
+        try nc.run()
+        defer { if nc.isRunning { nc.terminate() } }
+        let start = #"{"t":"start","protocol":1,"todayStartMs":1780000000000,"sources":["codex"],"zone":{"id":"UTC","tzif":""},"prices":{},"quota":{"sources":["claudeDesktop"],"network":true,"grokLive":false,"claudeBridge":false}}"#
+        var request = Data((start + "\n").utf8)
+        request.append(try #require(RelayLineEncoder.history(digests: [:])))
+        request.append(try #require(RelayLineEncoder.quota(.off, peer: true)))
+        try input.fileHandleForWriting.write(contentsOf: request)
+        let fd = output.fileHandleForReading.fileDescriptor
+        _ = fcntl(fd, F_SETFL, O_NONBLOCK)
+        var response = Data()
+        try await waitFor {
+            var bytes = [UInt8](repeating: 0, count: 8192)
+            let n = read(fd, &bytes, bytes.count)
+            if n > 0 { response.append(contentsOf: bytes.prefix(n)) }
+            return String(decoding: response, as: UTF8.self).contains("quotaRemoved")
+        }
+        let text = String(decoding: response, as: UTF8.self)
+        #expect(text.contains("\"version\":\"\(UpdateConfiguration.bundleVersion)\""))
+        #expect(text.contains(PeerIdentity.machineArch))
+        #expect(text.contains("\"t\":\"quota\""))
+        #expect(text.contains("claudeDesktop"))
+        #expect(text.contains("2026-12-18"))
+        #expect(!text.contains("2026-12-17"))
+        #expect(text.contains("\"analyzed\":7"))
         settings.peerShareEnabled = false
-        controller.apply()
-        #expect(fake.stopped == 1)
+        try await waitFor { !fm.fileExists(atPath: path) && !nc.isRunning }
         #expect(controller.phase == .stopped)
-        #expect(!controller.feedAttached)
-
         settings.peerShareEnabled = true
+        try await waitFor { controller.phase == .listening }
         settings.networkEnabled = false
-        controller.apply()
-        #expect(fake.paths.count == 1)
-        #expect(controller.phase == .stopped)
-
+        try await waitFor { !fm.fileExists(atPath: path) }
         settings.networkEnabled = true
-        controller.apply()
-        #expect(fake.paths.count == 2)
+        try await waitFor { controller.phase == .listening }
         controller.shutdown()
-        #expect(fake.stopped == 2)
-        #expect(!controller.isActive)
-    }
-
-    @Test func publishedHistoryIsLocalAndQuotasAreTheOnesAlreadyHeld() {
-        let settings = Self.settings()
-        let fake = FakePeer()
-        let readings = PeerQuotaReadings(codex: nil, desktop: nil, cli: nil, vendor: QuotaVendorReadings(),
-                                         apps: .none, signedIn: [.codex])
-        let controller = PeerShareController(settings: settings, store: SpeedStore(), quotas: { readings },
-                                              path: "/tmp/peer.sock", make: { fake })
-        let remote = DailyUsage(day: "2026-12-18", source: .codex, totals: .zero, measuredOutput: 0, measuredMs: 0,
-                                 unfinalized: 0, agents: 1, peak: nil, models: [], host: "box")
-        let local = DailyUsage(day: "2026-12-18", source: .codex, totals: TokenTotals(output: 2), measuredOutput: 2,
-                                measuredMs: 1, unfinalized: 0, agents: 1, peak: nil, models: [])
-        controller.noteLocalHistory(days: [local, remote], perf: [], analyzed: 0)
-        controller.activate()
-        let first = fake.histories[0]
-        #expect(first.days.map(\.host) == [RemoteHost.localId])
-        #expect(first.analyzed == 0)
-        #expect(fake.quotaSamples.last?.signedIn == [.codex])
-
-        controller.noteLocalHistory(days: [local], perf: [], analyzed: 7)
-        #expect(fake.histories.last?.days.map(\.host) == [RemoteHost.localId])
-        #expect(fake.histories.last?.analyzed == 7)
-    }
-
-    @Test func aMissingServerSaysItIsNotReady() {
-        let settings = Self.settings()
-        let controller = PeerShareController(settings: settings, store: SpeedStore(), quotas: { .empty },
-                                              path: "/tmp/peer.sock", make: { PeerSharePending() })
-        controller.activate()
-        #expect(controller.phase == .failed(.unavailable))
-        controller.shutdown()
+        #expect(!fm.fileExists(atPath: path))
+        settings.peerShareEnabled = false
+        controller.activate(monitor: monitor)
+        #expect(!fm.fileExists(atPath: path))
+        #expect(controller.phase == .stopped)
     }
 
     @Test func anInactiveAppDoesNotOpenTheSocket() {
@@ -136,18 +112,6 @@ struct PeerShareTests {
         #expect(!model.peer.isActive)
     }
 
-    @Test func helloUsesTheBundleVersionAndSendsPerConnection() {
-        #expect(!PeerShareLink.version.isEmpty)
-        #expect(PeerShareLink.arch == "aarch64" || PeerShareLink.arch == "x86_64")
-        #expect(PeerShareLink.account("0123456789abcdef") == "0123456789abcdef")
-        #expect(PeerShareLink.account("0123456789ABCDEF") == nil)
-        #expect(PeerShareLink.account("short") == nil)
-        #expect(PeerShareLink.account(nil) == nil)
-        let sent = PeerShareLink.unicast(["b": Data([2]), "a": Data([1])])
-        #expect(sent.map(\.id) == ["a", "b"])
-        #expect(PeerShareLink.unicast([:]).isEmpty)
-    }
-
     @Test func everyStateHasItsOwnSentence() {
         let states: [PeerShareText.Display] = [
             .off, .networkOff, .opening, .listening,
@@ -160,26 +124,4 @@ struct PeerShareTests {
             #expect(Set(sentences).count == sentences.count, "\(language)")
         }
     }
-
-    private func agent(_ id: String, host: String = RemoteHost.localId) -> AgentStatus {
-        AgentStatus(id: id, source: .codex, project: "app", model: nil, phase: .idle, isSubagent: false,
-                    live: .zero, recentSpeed: nil, lastActivity: Date(timeIntervalSince1970: 1_780_000_000), host: host)
-    }
-}
-
-private final class FakePeer: PeerShareServing, @unchecked Sendable {
-    var paths: [String] = []
-    var stopped = 0
-    var histories: [PeerShareHistorySample] = []
-    var quotaSamples: [PeerQuotaReadings] = []
-
-    func start(at path: String, onStatus: @escaping @Sendable (PeerShareStatus) -> Void) {
-        paths.append(path)
-        onStatus(PeerShareStatus(phase: .listening, path: path))
-    }
-
-    func stop() { stopped += 1 }
-    func publish(live: PeerLiveSample) {}
-    func publish(history: PeerShareHistorySample) { histories.append(history) }
-    func publish(quotas reading: PeerQuotaReadings) { quotaSamples.append(reading) }
 }

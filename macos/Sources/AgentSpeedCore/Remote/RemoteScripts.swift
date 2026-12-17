@@ -52,7 +52,7 @@ enum RemoteScripts {
     /// Darwin only: bridge SSH stdin/stdout to the remote app's socket. `$HOME` expands in this inner `sh`, not in
     /// the login shell. No flags beyond `-U`: macOS `nc` uses `-N` for something else, and this `nc` already
     /// half-closes (the peer sees EOF when stdin closes, and `nc` keeps reading until the peer closes).
-    static let peer = "/usr/bin/nc -U \"$HOME/.cache/agent-speed/peer.sock\""
+    static let peer = PeerSocketPath.remoteCommand
 
     /// Safe inside one pair of single quotes in every supported login shell.
     static func isQuotable(_ script: String) -> Bool {

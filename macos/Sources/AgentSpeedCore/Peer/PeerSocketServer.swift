@@ -199,7 +199,7 @@ public final class PeerSocketServer: @unchecked Sendable {
     public var onLine: (@Sendable (PeerSocketClientID, Data) -> Void)?
 
     private let queueKey = DispatchSpecificKey<UInt8>()
-    private let queue: DispatchQueue
+    let queue: DispatchQueue
     private var limits = PeerSocketLimits().sanitized()
     private var status = PeerSocketStatus.stopped
     private var accepting = false
@@ -239,7 +239,8 @@ public final class PeerSocketServer: @unchecked Sendable {
     }
 
     public func stop() {
-        queue.async { self.stopOnQueue() }
+        if DispatchQueue.getSpecific(key: queueKey) != nil { queue.async { self.stopOnQueue() } }
+        else { queue.sync { stopOnQueue() } }
     }
 
     /// Raw bytes to every current client, with no newline added. A client that would queue more than its high-water

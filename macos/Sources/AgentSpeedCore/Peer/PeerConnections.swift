@@ -5,7 +5,7 @@ import Foundation
 public struct PeerConnections {
     public var identity: PeerIdentity
 
-    private var sessions: [String: PeerSession] = [:]
+    private var sessions: [PeerSocketClientID: PeerSession] = [:]
     private var frame: PeerLiveFrame?
     private var seeding: PeerLiveFrame?
     private var history = PeerLocalHistory.empty
@@ -23,10 +23,10 @@ public struct PeerConnections {
         }
     }
 
-    public mutating func noteQuota(_ readings: [PeerQuotaReading], bridge: PeerQuotaBridge? = nil) -> [String: Data] {
+    public mutating func noteQuota(_ readings: [PeerQuotaReading], bridge: PeerQuotaBridge? = nil) -> [PeerSocketClientID: Data] {
         self.readings = readings
         self.bridge = bridge
-        var out: [String: Data] = [:]
+        var out: [PeerSocketClientID: Data] = [:]
         for id in sessions.keys {
             guard var session = take(id) else { continue }
             let turn = session.noteQuota(readings, bridge: bridge)
@@ -37,8 +37,9 @@ public struct PeerConnections {
     }
 
     /// A client connected. Nothing is written until its `start` line; the latest local frame is already staged.
-    public mutating func opened(_ id: String, nowMs: Int64) {
+    public mutating func opened(_ id: PeerSocketClientID, nowMs: Int64) {
         var session = PeerSession(identity: identity)
+        _ = session.tick(nowMs: nowMs)
         session.noteHistory(history)
         if !readings.isEmpty || bridge != nil { _ = session.noteQuota(readings, bridge: bridge) }
         if let frame { _ = session.note(frame, nowMs: nowMs) }
@@ -46,7 +47,7 @@ public struct PeerConnections {
         sessions[id] = session
     }
 
-    public mutating func line(_ id: String, _ line: Data, nowMs: Int64) -> Data? {
+    public mutating func line(_ id: PeerSocketClientID, _ line: Data, nowMs: Int64) -> Data? {
         guard var session = take(id) else { return nil }
         let turn = session.receiveLine(line, nowMs: nowMs)
         if turn.closed {
@@ -57,14 +58,14 @@ public struct PeerConnections {
         return joined(turn.lines)
     }
 
-    public mutating func note(_ frame: PeerLiveFrame, nowMs: Int64) -> [String: Data] {
+    public mutating func note(_ frame: PeerLiveFrame, nowMs: Int64) -> [PeerSocketClientID: Data] {
         if frame.seeding {
             seeding = frame
         } else {
             self.frame = frame
             seeding = nil
         }
-        var out: [String: Data] = [:]
+        var out: [PeerSocketClientID: Data] = [:]
         for id in sessions.keys {
             guard var session = take(id) else { continue }
             let turn = session.note(frame, nowMs: nowMs)
@@ -74,8 +75,8 @@ public struct PeerConnections {
         return out
     }
 
-    public mutating func tick(nowMs: Int64) -> [String: Data] {
-        var out: [String: Data] = [:]
+    public mutating func tick(nowMs: Int64) -> [PeerSocketClientID: Data] {
+        var out: [PeerSocketClientID: Data] = [:]
         for id in sessions.keys {
             guard var session = take(id) else { continue }
             let turn = session.tick(nowMs: nowMs)
@@ -89,11 +90,13 @@ public struct PeerConnections {
         return out
     }
 
-    public mutating func closed(_ id: String) {
+    var ids: Set<PeerSocketClientID> { Set(sessions.keys) }
+
+    public mutating func closed(_ id: PeerSocketClientID) {
         sessions[id] = nil
     }
 
-    private mutating func take(_ id: String) -> PeerSession? {
+    private mutating func take(_ id: PeerSocketClientID) -> PeerSession? {
         guard var session = sessions[id] else { return nil }
         session.identity = identity
         return session

@@ -335,15 +335,11 @@ final class AppSettings {
         }
     }
 
-    /// Quota sources a Mac can share that a Linux relay does not serve (REMOTE 13). `RemoteQuotaConfig.forHost` still
-    /// intersects `hostSources`, so a Linux request is unchanged; a Darwin request reads these from `sources` first.
-    static let peerQuotaSources: [SourceKind] = [.claudeDesktop, .devin, .qoder, .qoderCli, .zcode, .workbuddy]
-
     /// The switches every remote host reads with (REMOTE 11.1): enabled sources only; Claude Code is each host's own
     /// switch, and only while Claude Code is enabled.
     var remoteQuotaSwitches: RemoteQuotaSwitches {
         let linux = RemoteQuotaConfig.hostSources.filter { $0 != .claudeCode && showsQuota($0) }
-        let darwin = Self.peerQuotaSources.filter(showsQuota)
+        let darwin = RemoteQuotaConfig.peerSources.filter(showsQuota)
         return RemoteQuotaSwitches(sources: Set(linux).union(darwin), grokLive: routeIsOn(.grokBuildLive),
                                    claudeCode: isEnabled(.claudeCode))
     }
