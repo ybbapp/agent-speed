@@ -88,7 +88,7 @@ struct PeerSessionTests {
     @Test func sharingOffDoesNotHello() {
         var peer = PeerSession(serving: false)
         let turn = peer.receive(startLine(), nowMs: now)
-        #expect(messages(turn) == [.error(RelayError(code: .other("sharingOff"), detail: "sharing is off"))])
+        #expect(messages(turn) == [.error(RelayError(code: .sharingOff, detail: "sharing is off"))])
         #expect(turn.reason == .sharingOff)
     }
 

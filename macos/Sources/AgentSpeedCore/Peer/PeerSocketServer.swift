@@ -99,8 +99,8 @@ public enum PeerSocketPath {
     /// `$HOME/.cache/agent-speed/peer.sock`, relative to the home directory.
     public static let relativePath = ".cache/agent-speed/peer.sock"
     /// The remote login shell expands `$HOME`. Do not add `-u` (datagram), `-l` (listen) or `-d`. On this macOS,
-    /// `/usr/bin/nc -U` is a stream connect: stdin EOF does not close the read side, and a missing or stale socket
-    /// makes `nc` exit 1 with empty stdout and stderr.
+    /// `/usr/bin/nc -U` is a stream connect. Keep stdin open for the session. A missing or stale socket makes `nc`
+    /// exit 1 with empty stdout and stderr.
     public static let remoteCommand = #"/usr/bin/nc -U "$HOME/.cache/agent-speed/peer.sock""#
 
     public static func socketPath(home: String) -> String {
@@ -180,8 +180,8 @@ private struct PeerLineBuffer {
 
 /// Local `AF_UNIX` `SOCK_STREAM` listener for `/usr/bin/nc -U`. Bytes are not a protocol: the provider frames them.
 ///
-/// The socket exists only while `start` has succeeded. `stop` unlinks it, so a sharing or network switch that stops
-/// the server makes `nc` exit 1. Directory mode is 0700 and the socket mode is 0600, both owned by this uid; a peer
+/// The socket exists only while `start` has succeeded. `stop` closes existing streams and unlinks the socket, so a
+/// new `nc` exits 1. Directory mode is 0700 and the socket mode is 0600, both owned by this uid; a peer
 /// whose `getpeereid` uid differs is dropped. There is no TCP listener.
 public final class PeerSocketServer: @unchecked Sendable {
     /// Sharing defaults on and still obeys the network master switch. The app calls `stop` when this is false.
@@ -343,7 +343,8 @@ public final class PeerSocketServer: @unchecked Sendable {
             if Darwin.lstat(cursor, &st) == 0 {
                 if cursor == directory { return makePrivate(cursor) }
                 let kind = st.st_mode & S_IFMT
-                if kind == S_IFDIR || kind == S_IFLNK { break }
+                if kind == S_IFLNK { return .symlinkRefused }
+                if kind == S_IFDIR { break }
                 return .directoryNotPrivate
             }
             if errno != ENOENT { return .directoryNotPrivate }
@@ -361,7 +362,12 @@ public final class PeerSocketServer: @unchecked Sendable {
     /// `O_NOFOLLOW` so a symlink is refused instead of `chmod` changing its target. Only this directory is tightened.
     private func makePrivate(_ directory: String) -> PeerSocketFailure? {
         let fd = Darwin.open(directory, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
-        if fd < 0 { return errno == ELOOP ? .symlinkRefused : .directoryNotPrivate }
+        if fd < 0 {
+            // Darwin can return ENOTDIR for O_DIRECTORY | O_NOFOLLOW on a symlink.
+            var st = stat()
+            if Darwin.lstat(directory, &st) == 0, (st.st_mode & S_IFMT) == S_IFLNK { return .symlinkRefused }
+            return .directoryNotPrivate
+        }
         defer { Darwin.close(fd) }
         var st = stat()
         guard Darwin.fstat(fd, &st) == 0, (st.st_mode & S_IFMT) == S_IFDIR else { return .directoryNotPrivate }
@@ -464,13 +470,15 @@ public final class PeerSocketServer: @unchecked Sendable {
             return err == EADDRINUSE ? .inUse : .listenFailed
         }
         var st = stat()
-        guard Darwin.fstat(fd, &st) == 0 else {
+        // On Darwin the socket descriptor and the bound filesystem entry are different objects.
+        guard Darwin.lstat(path, &st) == 0, (st.st_mode & S_IFMT) == S_IFSOCK, st.st_uid == getuid() else {
             Darwin.close(fd)
             return .listenFailed
         }
         let dev = st.st_dev
         let inode = st.st_ino
-        guard Darwin.fchmod(fd, 0o600) == 0, Darwin.fstat(fd, &st) == 0, (st.st_mode & S_IFMT) == S_IFSOCK,
+        guard Darwin.lchmod(path, 0o600) == 0, Darwin.lstat(path, &st) == 0,
+              st.st_dev == dev, st.st_ino == inode, (st.st_mode & S_IFMT) == S_IFSOCK,
               (st.st_mode & 0o777) == 0o600, st.st_uid == getuid() else {
             Darwin.close(fd)
             unlinkSocket(path: path, dev: dev, ino: inode)
