@@ -137,6 +137,15 @@ struct RemoteQuotaTests {
 
     // MARK: Encoding (REMOTE 11.1)
 
+    @Test func onlyLinuxReceivesTheAccountSalt() throws {
+        let salt = String(repeating: "ab", count: 32)
+        let config = RemoteQuotaConfig(sources: [.codex], network: true, grokLive: false, claudeBridge: false, salt: salt)
+        let linux = try #require(RelayLineEncoder.quota(config))
+        let mac = try #require(RelayLineEncoder.quota(config, peer: true))
+        #expect(String(decoding: linux, as: UTF8.self).contains(salt))
+        #expect(!String(decoding: mac, as: UTF8.self).contains("salt"))
+    }
+
     @Test func startAndConfigLines() throws {
         let config = RemoteQuotaConfig(sources: [.kimi, .codex, .zcode, .claudeDesktop], network: true, grokLive: false, claudeBridge: true)
         #expect(config.sources == [.codex, .kimi])

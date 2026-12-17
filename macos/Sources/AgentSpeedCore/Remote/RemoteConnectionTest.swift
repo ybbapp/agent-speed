@@ -181,7 +181,7 @@ public final class RemoteConnectionTest: @unchecked Sendable {
         let (lines, _) = framer.consume(stdout)
         stdout.removeAll()
         let decoder = RelayLineDecoder(hostId: peerHostId,
-                                       quotaSources: Set(RemoteQuotaConfig.hostSources + RemoteQuotaConfig.peerSources))
+                                       quotaSources: RemoteQuotaConfig.allPeerSources)
         for line in lines where completion != nil {
             switch decoder.decode(line) {
             case .message(.hello(let hello)):

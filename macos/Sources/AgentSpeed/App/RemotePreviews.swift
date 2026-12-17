@@ -30,6 +30,8 @@ enum RemotePreviews {
     static func render(model: AppModel, into directory: URL) {
         let originalLanguage = model.settings.language
         let originalHosts = model.settings.remoteHosts
+        let originalNetwork = model.settings.networkEnabled
+        let originalSharing = model.settings.peerShareEnabled
         let orbId = model.orbs.orbs.first?.id
         let originalOrb = orbId.flatMap { model.orbs.orb($0) }
 
@@ -94,6 +96,9 @@ enum RemotePreviews {
             model.orbs.setHosts(originalOrb.hosts, of: originalOrb.id)
         }
         model.settings.remoteHosts = originalHosts
+        model.settings.networkEnabled = originalNetwork
+        model.settings.peerShareEnabled = originalSharing
+        model.peer.shutdown()
         model.history.publish(remoteTooLarge: [])
         model.settings.language = originalLanguage
         model.l10n.apply(originalLanguage)
@@ -112,6 +117,10 @@ enum RemotePreviews {
             ("error", RemoteHostSheet(model: model, draft: invalid, advancedExpanded: true, onClose: {})),
             ("edit", RemoteHostSheet(model: model, draft: edited,
                                      test: .finished(.supported(system: "Linux x86_64", arch: .x86_64)), onClose: {})),
+            ("mac", RemoteHostSheet(model: model, draft: RemoteHostDraft(editing: RemoteHost(destination: "work-mac")),
+                                    test: .finished(.supported(system: "Darwin arm64", arch: .aarch64)), onClose: {})),
+            ("sharing-off", RemoteHostSheet(model: model, draft: RemoteHostDraft(editing: RemoteHost(destination: "work-mac")),
+                                            test: .finished(.failed(.sharingOff)), onClose: {})),
             ("testfail", RemoteHostSheet(model: model, draft: RemoteHostDraft(editing: hosts[4]),
                                          test: .finished(.failed(.hostKeyUnknown)), onClose: {})),
             ("testing", RemoteHostSheet(model: model, draft: RemoteHostDraft(editing: hosts[1]), test: .running,

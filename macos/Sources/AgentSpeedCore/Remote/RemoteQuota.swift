@@ -9,6 +9,9 @@ public struct RemoteQuotaConfig: Equatable, Sendable {
     /// Sources a Darwin peer may also report. Not requested from, or accepted on, a Linux relay.
     public static let peerSources: [SourceKind] = [.claudeDesktop, .devin, .qoder, .qoderCli, .zcode, .workbuddy]
 
+    static let allPeerSources = Set(hostSources + peerSources)
+    var requestedPeerSources: Set<SourceKind> { sources.union(peerOnly) }
+
     public var sources: Set<SourceKind>
     /// Enabled sources from `peerSources`. The Linux line never includes them.
     public var peerOnly: Set<SourceKind>

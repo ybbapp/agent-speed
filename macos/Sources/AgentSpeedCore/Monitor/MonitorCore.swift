@@ -108,6 +108,13 @@ final class MonitorCore: RemoteFeedSink, @unchecked Sendable {
 
     func setPeerFeed(_ feed: (@Sendable (PeerLiveFrame) -> Void)?) {
         peerFeed.withLock { $0 = feed }
+        guard feed != nil else { return }
+        // Without local roots there is no periodic publish to seed a newly enabled share.
+        queue.async { [weak self] in
+            guard let self, let session, !isLive else { return }
+            let now = Date()
+            emitPeer(session: session, context: SnapshotContext(session: session, todayStartMs: Self.todayStartMs(for: now)), now: now)
+        }
     }
 
     func setSubsets(_ sets: Set<SubsetKey>) {

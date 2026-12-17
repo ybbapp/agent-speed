@@ -9,7 +9,7 @@ enum PeerCommand: Equatable {
     case zone(id: String, tzif: String)
     case history([String: String])
     case watch(Bool)
-    case quota(PeerQuotaConfig)
+    case quota(RemoteQuotaConfig)
 }
 
 /// The app → peer `start`, kept so history and quota see the same zone, prices and source set.
@@ -21,10 +21,10 @@ public struct PeerRemoteConfig: Equatable, Sendable {
     public var zoneTZifBase64: String
     /// Compact JSON of the price table object. Parse it; do not hash these exact bytes.
     public var pricesJSON: String
-    public var quota: PeerQuotaConfig?
+    public var quota: RemoteQuotaConfig?
 
     public init(protocolVersion: Int64, todayStartMs: Int64, sources: Set<SourceKind>, zoneID: String,
-                zoneTZifBase64: String, pricesJSON: String, quota: PeerQuotaConfig? = nil) {
+                zoneTZifBase64: String, pricesJSON: String, quota: RemoteQuotaConfig? = nil) {
         self.protocolVersion = protocolVersion
         self.todayStartMs = todayStartMs
         self.sources = sources
@@ -35,29 +35,8 @@ public struct PeerRemoteConfig: Equatable, Sendable {
     }
 }
 
-/// Quota switches from `start.quota` / `quota`. `salt` stays in memory and is never written back.
-public struct PeerQuotaConfig: Equatable, Sendable {
-    public var sources: Set<SourceKind>
-    public var network: Bool
-    public var grokLive: Bool
-    public var claudeBridge: Bool
-    public var salt: String?
-
-    public init(sources: Set<SourceKind>, network: Bool, grokLive: Bool, claudeBridge: Bool, salt: String? = nil) {
-        self.sources = sources
-        self.network = network
-        self.grokLive = grokLive
-        self.claudeBridge = claudeBridge
-        self.salt = salt.flatMap { Self.isSalt($0) ? $0 : nil }
-    }
-
-    static func isSalt(_ text: String) -> Bool {
-        text.utf8.count == 64 && text.utf8.allSatisfy { (0x30...0x39).contains($0) || (0x61...0x66).contains($0) }
-    }
-}
-
 enum PeerCommandDecoder {
-    static let maxInputLineBytes = 4 << 20
+    static let maxInputLineBytes = RelayLineEncoder.maxLineBytes
 
     static func decode(_ line: Data) -> PeerCommand? {
         guard line.count <= maxInputLineBytes, let root = try? JSONParser.parse(line), let object = root.object,
@@ -105,7 +84,7 @@ enum PeerCommandDecoder {
               let zoneID = zone["id"]?.string,
               let tzif = zone["tzif"]?.string,
               let prices = object["prices"], prices.object != nil else { return nil }
-        var quotaConfig: PeerQuotaConfig?
+        var quotaConfig: RemoteQuotaConfig?
         if let quotaValue = object["quota"], !quotaValue.isNull {
             guard let parsed = quota(quotaValue) else { return nil }
             quotaConfig = parsed
@@ -114,13 +93,13 @@ enum PeerCommandDecoder {
                                  zoneTZifBase64: tzif, pricesJSON: PeerJSONText.compact(prices), quota: quotaConfig)
     }
 
-    private static func quota(_ value: JSONValue?) -> PeerQuotaConfig? {
+    private static func quota(_ value: JSONValue?) -> RemoteQuotaConfig? {
         guard let object = value?.object,
               let sources = sourceSet(object["sources"]),
               let network = object["network"]?.bool,
               let grokLive = object["grokLive"]?.bool,
               let bridge = object["claudeBridge"]?.bool else { return nil }
-        return PeerQuotaConfig(sources: sources, network: network, grokLive: grokLive, claudeBridge: bridge,
+        return RemoteQuotaConfig(sources: sources, network: network, grokLive: grokLive, claudeBridge: bridge,
                                 salt: object["salt"]?.string)
     }
 

@@ -54,10 +54,7 @@ public struct PeerQuotaBatch: Equatable, Sendable {
 /// This computer's quotas as relay lines (REMOTE 11.1).
 ///
 /// Pass snapshots the quota card already shows (`codex` from the monitor, desktop, the CLI file, `vendor`).
-/// Do not pass another host's `hostQuotas`, and do not wait for a host's `quota` request to name a source:
-/// a Darwin peer reads these lines even when the request still lists only `RemoteQuotaConfig.hostSources`.
-/// Linux keeps that list and ignores the rest. `workbuddyAi` is encoded too; the Darwin decoder does not
-/// accept it yet, and an unknown source is ignored rather than invalid.
+/// The session filters local readings by the connecting Mac's quota switches.
 public enum PeerQuota {
     /// Readings from snapshots already in hand, one per source (the newest observation wins). No I/O.
     public static func readings(

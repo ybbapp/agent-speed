@@ -69,6 +69,31 @@ struct RemoteConnectionTestTests {
         #expect(banner.outcomes == [.failed(.exited(status: 0))])
     }
 
+    @Test func darwinTestKeepsStdinOpenUntilHello() throws {
+        let transport = FakeTransport()
+        transport.script = { process in
+            if process.isProbe {
+                process.sendStdout("system Darwin arm64\nend\n")
+                process.finish(0)
+            }
+        }
+        let queue = DispatchQueue(label: "test.remote.delayedHello")
+        let outcomes = Outcomes()
+        let environment = RemoteEnvironment(transport: transport, scheduling: ManualScheduling(), processEnvironment: [:])
+        let test = RemoteConnectionTest.start(RemoteHost(destination: "mac"), environment: environment, queue: queue) {
+            outcomes.append($0)
+        }
+        defer { test.cancel() }
+        for _ in 0..<4 { queue.sync {} }
+        let peer = try #require(transport.launched.first(where: \.isPeer))
+        #expect(peer.writtenTypes == ["start"] && !peer.isInputClosed)
+        #expect(outcomes.all.isEmpty)
+        peer.send(RelayLines.hello())
+        queue.sync {}
+        #expect(peer.isInputClosed)
+        #expect(outcomes.all == [.supported(system: "Darwin arm64", arch: .aarch64)])
+    }
+
     @Test func aDarwinHostIsThePeerSocketNotARelay() {
         let reachable = Self.run { process in
             if process.isProbe {

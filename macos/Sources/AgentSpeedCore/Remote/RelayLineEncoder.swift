@@ -54,9 +54,9 @@ public enum RelayLineEncoder {
     }
 
     static func quotaObject(_ config: RemoteQuotaConfig, peer: Bool = false) -> String {
-        let allowed = peer ? config.sources.union(config.peerOnly) : config.sources
+        let allowed = peer ? config.requestedPeerSources : config.sources
         let keys = SourceKind.allCases.filter(allowed.contains).map { quoted($0.rawValue) }.joined(separator: ",")
-        let salt = config.salt.map { ",\"salt\":\(quoted($0))" } ?? ""
+        let salt = peer ? "" : config.salt.map { ",\"salt\":\(quoted($0))" } ?? ""
         return "{\"sources\":[\(keys)],\"network\":\(config.network),\"grokLive\":\(config.grokLive),"
             + "\"claudeBridge\":\(config.claudeBridge)\(salt)}"
     }

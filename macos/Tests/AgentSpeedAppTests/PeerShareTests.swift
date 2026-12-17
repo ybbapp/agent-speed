@@ -22,19 +22,21 @@ struct PeerShareTests {
         #expect(!AppSettings(defaults: settings.storage).peerShareEnabled)
     }
 
-    private func waitFor(_ condition: () -> Bool) async throws {
+    private func waitFor(at location: SourceLocation = #_sourceLocation, _ condition: () -> Bool) async throws {
         for _ in 0..<300 {
             if condition() { return }
             try await Task.sleep(for: .milliseconds(10))
         }
-        try #require(condition())
+        try #require(condition(), sourceLocation: location)
     }
 
     @Test func realSocketFollowsSwitchesAndQuit() async throws {
         let settings = Self.settings()
         let store = SpeedStore()
-        let monitor = LiveMonitor(store: store)
-        let root = "/tmp/peer-\(UUID().uuidString)"
+        let monitor = LiveMonitor(store: store, configuration: MonitorConfiguration(enabledSources: []))
+        monitor.start()
+        defer { monitor.stop() }
+        let root = "/private/tmp/peer-\(UUID().uuidString)"
         defer { try? FileManager.default.removeItem(atPath: root) }
         let path = PeerSocketPath.socketPath(home: root)
         let snapshot = QuotaSnapshot(source: .claudeDesktop, observedMs: 1_780_000_000_000,
@@ -73,7 +75,8 @@ struct PeerShareTests {
             var bytes = [UInt8](repeating: 0, count: 8192)
             let n = read(fd, &bytes, bytes.count)
             if n > 0 { response.append(contentsOf: bytes.prefix(n)) }
-            return String(decoding: response, as: UTF8.self).contains("quotaRemoved")
+            let text = String(decoding: response, as: UTF8.self)
+            return text.contains("quotaRemoved") && text.contains("ready")
         }
         let text = String(decoding: response, as: UTF8.self)
         #expect(text.contains("\"version\":\"\(UpdateConfiguration.bundleVersion)\""))

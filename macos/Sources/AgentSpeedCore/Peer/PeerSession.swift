@@ -38,7 +38,6 @@ public enum PeerCloseReason: Equatable, Sendable {
     case badStart
     case silence
     case inputClosed
-    case sharingOff
 }
 
 /// Bytes to write, plus the latest app config when it changed. Not safe to use from two queues.
@@ -60,10 +59,8 @@ public struct PeerTurn: Equatable, Sendable {
 public struct PeerSession {
     public var identity: PeerIdentity
 
-    private var serving: Bool
     private var splitter = LineSplitter(maxLineBytes: PeerCommandDecoder.maxInputLineBytes)
     private var started = false
-    private var didHello = false
     private var didReady = false
     private var closed = false
     private var reason: PeerCloseReason?
@@ -93,9 +90,8 @@ public struct PeerSession {
         var pending: String?
     }
 
-    public init(identity: PeerIdentity = .current, serving: Bool = true) {
+    public init(identity: PeerIdentity = .current) {
         self.identity = identity
-        self.serving = serving
     }
 
     /// `HistoryService.localPeerHistory()`. Remote days are dropped again inside `PeerHistory.lines`.
@@ -103,7 +99,7 @@ public struct PeerSession {
         localHistory = history
     }
 
-    /// Encodes whatever snapshots the app already has. Does not wait for the other side's source list.
+    /// Encodes whatever snapshots the app already has. Each client selects its own sources.
     public mutating func noteQuota(_ readings: [PeerQuotaReading], bridge: PeerQuotaBridge? = nil) -> PeerTurn {
         quotaReadings = readings
         quotaBridge = bridge
@@ -122,7 +118,6 @@ public struct PeerSession {
 
     public mutating func receive(_ data: Data, nowMs: Int64) -> PeerTurn {
         if closed { return PeerTurn(closed: true, reason: reason) }
-        if !serving { return refuseSharing() }
         if openedMs == nil { openedMs = nowMs }
         var rawLines: [Data] = []
         var splitter = splitter
@@ -149,7 +144,6 @@ public struct PeerSession {
                 configOut = start
                 if let hello = PeerOutbound.hello(version: identity.version, arch: identity.arch, nowMs: nowMs) {
                     lines.append(hello)
-                    didHello = true
                 }
                 guard start.protocolVersion == RemoteProtocol.version else {
                     return finish(.badStart, "unsupported protocol", lines)
@@ -217,7 +211,6 @@ public struct PeerSession {
 
     public mutating func tick(nowMs: Int64) -> PeerTurn {
         if closed { return PeerTurn(closed: true, reason: reason) }
-        if !serving { return refuseSharing() }
         if openedMs == nil { openedMs = nowMs }
         if !started {
             if nowMs - (openedMs ?? nowMs) >= PeerLimits.startTimeoutMs {
@@ -239,19 +232,6 @@ public struct PeerSession {
         closed = true
         reason = .inputClosed
         return PeerTurn(closed: true, reason: .inputClosed)
-    }
-
-    /// One `sharingOff` line, then the socket must close. No `hello`.
-    public mutating func refuseSharing() -> PeerTurn {
-        guard !closed else { return PeerTurn(closed: true, reason: reason) }
-        guard !didHello else {
-            closed = true
-            reason = .sharingOff
-            return PeerTurn(closed: true, reason: .sharingOff)
-        }
-        closed = true
-        reason = .sharingOff
-        return PeerTurn(lines: PeerOutbound.sharingOff().map { [$0] } ?? [], closed: true, reason: .sharingOff)
     }
 
     /// History or quota lines produced off the read queue. Anything else, and any line that contains the salt, is dropped.
@@ -399,13 +379,15 @@ public struct PeerSession {
     // MARK: History and quota
 
     private func historyAnswer(_ digests: [String: String]) -> [Data] {
-        accept(PeerHistory.lines(usage: localHistory.days, perf: localHistory.perf, held: digests,
-                                  analyzed: localHistory.analyzed))
+        let sources = config?.sources ?? []
+        return accept(PeerHistory.lines(usage: localHistory.days.filter { sources.contains($0.source) },
+                                        perf: localHistory.perf.filter { sources.contains($0.source) },
+                                        held: digests, analyzed: localHistory.analyzed))
     }
 
     private mutating func appendQuota(_ lines: inout [Data]) {
         guard started else { return }
-        let requested = config?.quota?.sources ?? []
+        let requested = config?.quota?.requestedPeerSources ?? []
         let batch = PeerQuota.lines(readings: quotaReadings.filter { requested.contains($0.source) }, previous: quotaSent, bridge: quotaBridge,
                                      previousBridge: quotaBridgeSent)
         quotaSent = batch.sent
@@ -421,7 +403,7 @@ public struct PeerSession {
             while line.last == 0x0A || line.last == 0x0D { line.removeLast() }
             guard !line.isEmpty else { continue }
             if let salt, !salt.isEmpty, String(decoding: line, as: UTF8.self).contains(salt) { continue }
-            guard case .message(let message) = RelayLineDecoder(hostId: RemoteHost.localId, quotaSources: Set(RemoteQuotaConfig.hostSources + RemoteQuotaConfig.peerSources)).decode(line),
+            guard case .message(let message) = RelayLineDecoder(hostId: RemoteHost.localId, quotaSources: RemoteQuotaConfig.allPeerSources).decode(line),
                   Self.supplement(message) else { continue }
             out.append(line + Data([0x0A]))
         }

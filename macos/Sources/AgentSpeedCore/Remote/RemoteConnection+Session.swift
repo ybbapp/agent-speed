@@ -27,7 +27,7 @@ extension RemoteConnection {
     /// The relay runs: `start` is its first line, then the watch if it is on.
     func beginSession() {
         let quotaSources = usesPeerSocket
-            ? Set(RemoteQuotaConfig.hostSources + RemoteQuotaConfig.peerSources) : nil
+            ? RemoteQuotaConfig.allPeerSources : nil
         session.decoder = RelayLineDecoder(hostId: host.id, quotaSources: quotaSources)
         session.lastLineAt = now
         scheduleSilenceCheck()

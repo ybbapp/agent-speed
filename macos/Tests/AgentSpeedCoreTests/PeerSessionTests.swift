@@ -8,8 +8,7 @@ struct PeerSessionTests {
     let host = "8C0D6B0A-1111-4222-8333-944455556666"
 
     func session() -> PeerSession {
-        var session = PeerSession(identity: PeerIdentity(version: "1.2.3", arch: "aarch64"))
-        return session
+        PeerSession(identity: PeerIdentity(version: "1.2.3", arch: "aarch64"))
     }
 
     func startLine(sources: String = "\"codex\"", protocolVersion: Int = 1, quota: String? = nil) -> Data {
@@ -83,13 +82,6 @@ struct PeerSessionTests {
         #expect(decoded.first == .hello(RelayHello(protocolVersion: 1, version: "1.2.3", arch: "aarch64", nowMs: now)))
         #expect(decoded.contains(.error(RelayError(code: .badStart, detail: "unsupported protocol"))))
         #expect(turn.reason == .badStart && turn.closed)
-    }
-
-    @Test func sharingOffDoesNotHello() {
-        var peer = PeerSession(serving: false)
-        let turn = peer.receive(startLine(), nowMs: now)
-        #expect(messages(turn) == [.error(RelayError(code: .other("sharingOff"), detail: "sharing is off"))])
-        #expect(turn.reason == .sharingOff)
     }
 
     @Test func seedIsLocalOnlyAndDecodes() throws {

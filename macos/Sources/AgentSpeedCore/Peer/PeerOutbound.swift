@@ -30,14 +30,6 @@ enum PeerOutbound {
         return PeerJSON.line("{\"t\":\"error\",\"code\":\(PeerJSON.quoted(code)),\"detail\":\(PeerJSON.quoted(text))}")
     }
 
-    static func sharingOff() -> Data? {
-        error(code: "sharingOff", detail: "sharing is off")
-    }
-
-    static func historyDone(days: Int = 0, analyzed: Int = 0) -> Data? {
-        PeerJSON.line("{\"t\":\"historyDone\",\"days\":\(PeerJSON.count(days)),\"analyzed\":\(PeerJSON.count(analyzed))}")
-    }
-
     static func agent(_ agent: PeerAgent) -> Data? {
         guard let id = identifier(agent.id, max: RemoteLimits.agentIdBytes) else { return nil }
         let actions = agent.actions.filter(sendable).suffix(RemoteLimits.actionsPerAgent)
