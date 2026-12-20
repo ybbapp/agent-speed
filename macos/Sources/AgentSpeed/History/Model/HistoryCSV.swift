@@ -49,6 +49,8 @@ enum HistoryCSV {
         case .codebuddyCode: "codebuddy-code"
         case .openbitfun: "openbitfun"
         case .commandCode: "command-code"
+        case .qianwenGo: "qianwen-go"
+        case .minimaxCode: "minimax-code"
         }
     }
 

@@ -6,6 +6,7 @@ using AgentSpeed.Presentation.Formatting;
 using AgentSpeed.Presentation.Heat;
 using AgentSpeed.Presentation.Localization;
 using AgentSpeed.Presentation.Perf;
+using AgentSpeed.Presentation.Settings.Orbs;
 using AgentSpeed.Presentation.Titles;
 
 namespace AgentSpeed.Presentation.Boards.Live;
@@ -33,6 +34,13 @@ public sealed class BoardTexts
     public CostDisplay? Cost { get; }
 
     public string Title(SpeedTitle title) => _theme.Label(title, Localizer);
+
+    /// <summary>A group row's name (DESIGN 2c, Content): the root's project, else its source name.</summary>
+    public static string RowName(AgentStatus root, Localizer loc)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        return string.IsNullOrEmpty(root.Project) ? OrbNaming.SourceName(root.Source, loc) : root.Project;
+    }
 
     /// <summary>The title as accessibility reads it (not uppercased).</summary>
     public string SpokenTitle(SpeedTitle title) => _theme.Text(title, Localizer);
@@ -136,38 +144,12 @@ public sealed class BoardTexts
             return null;
         }
 
-        var total = CostTally.Zero;
-        long requests = 0;
-        int available = 0, excluded = 0;
-        foreach (var status in snapshot.Sources)
-        {
-            if (sources is { } members && !members.Contains(status.Kind) || OrbSubset.IsUnavailable(status))
-            {
-                continue;
-            }
-
-            available++;
-            if (!cost.Billable.Contains(status.Kind))
-            {
-                excluded++;
-                continue;
-            }
-
-            if (!status.Enabled || status.Today.Requests <= 0)
-            {
-                continue;
-            }
-
-            total += status.TodayCost;
-            requests += status.Today.Requests;
-        }
-
-        // Every source of the board excluded as a subscription: the tag, as on the sub-gauge (DESIGN 2c, Live metrics: Values).
-        if (available > 0 && excluded == available)
+        var reading = OrbSubset.Cost(snapshot, sources, cost.Billable);
+        if (reading.State == CostState.SubscriptionOnly)
         {
             return Localizer["cost.subscription.tag"];
         }
 
-        return requests == 0 ? cost.AmountText(0) : cost.TallyText(total, requests);
+        return cost.TallyText(reading.Today, reading.TodayRequests);
     }
 }

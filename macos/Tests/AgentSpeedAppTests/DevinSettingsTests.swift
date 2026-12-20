@@ -23,8 +23,8 @@ struct DevinSettingsTests {
         #expect(settings.isEnabled(.devin) && !settings.isEnabled(.hermes))
         #expect(settings.sourceLocations[.devin] == [.automatic])
         #expect(SourceKind.devin.transcriptFolder == .devin
-            && TranscriptFolder.allCases.suffix(6) == [.devin, .qoder, .qoderCli, .codebuddyCode, .openbitfun,
-                                                        .commandCode])
+            && TranscriptFolder.allCases.suffix(8) == [.devin, .qoder, .qoderCli, .codebuddyCode, .openbitfun,
+                                                        .commandCode, .qianwenGo, .minimaxCode])
     }
 
     @Test func theAutomaticEntryNamesTheCliFolderOnly() {

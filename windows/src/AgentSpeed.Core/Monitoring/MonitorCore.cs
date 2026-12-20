@@ -60,6 +60,7 @@ internal sealed partial class MonitorCore : IDisposable
     private readonly List<SourceRoot> _openCodeWatchRoots = [];
     private readonly IReadOnlyList<string> _openCodeRootPaths;
     private readonly SourceLocations _locations;
+    private readonly SkydiveMonitor? _skydive;
     private readonly AntigravityConnections _connections = new();
     private readonly bool _ompAutomatic;
     private readonly bool _piAutomatic;
@@ -71,6 +72,8 @@ internal sealed partial class MonitorCore : IDisposable
     private bool _partialHistory;
     private long? _observedAtMs;
     private long _seededFiles;
+    private IReadOnlyList<AgentFrame>? _restingFrames;
+    private IReadOnlyList<AgentStatus> _resting = [];
 
     public MonitorCore(
         MonitorConfiguration configuration,
@@ -96,6 +99,10 @@ internal sealed partial class MonitorCore : IDisposable
         _observer = observer;
         _engine = new SpeedEngine(todayStartMs, pricing, zone);
         _locations = locations;
+        if (configuration.SkydiveEnabled)
+        {
+            _skydive = new SkydiveMonitor(locations.MoreCodexRoots.Prepend(locations.CodexRoot));
+        }
         foreach (var (family, path, naming) in locations.FileRoots())
         {
             _roots.Add(new SourceRoot(family, path, Families.IsEnabled(family, _enabled), naming));
@@ -115,6 +122,7 @@ internal sealed partial class MonitorCore : IDisposable
         InitializeDevin(locations);
         InitializeQoder(locations);
         InitializeOpenBitFun(locations);
+        InitializeMinimaxCode(locations);
         InitializeOpenClaw(locations);
         InitializeHermes(locations, zone);
         _ompAutomatic = locations.OmpAutomatic;
@@ -185,11 +193,12 @@ internal sealed partial class MonitorCore : IDisposable
         .Concat(_hermesWatchRoots)
         .Concat(_devinWatchRoots)
         .Concat(_qoderWatchRoots)
-        .Concat(_openBitFunWatchRoots);
+        .Concat(_openBitFunWatchRoots)
+        .Concat(_minimaxCodeWatchRoots);
 
     public bool AnyEnabledRootAvailable => _roots.Any(r => r.Enabled && r.Available) || _openCodeWatchRoots.Any(r => r.Available)
         || _zcode?.Available == true || _openClaw?.Available == true || _hermes?.Available == true || _devin?.Available == true
-        || _qoder?.Available == true || _openBitFun?.Available == true;
+        || _qoder?.Available == true || _openBitFun?.Available == true || _minimaxCode?.Available == true;
 
     public int TrackedFileCount => _files.Count;
 
@@ -207,6 +216,7 @@ internal sealed partial class MonitorCore : IDisposable
         RefreshDevinWatchRoots();
         RefreshQoderWatchRoots();
         RefreshOpenBitFunWatchRoots();
+        RefreshMinimaxCodeWatchRoots();
         foreach (var root in _roots)
         {
             root.Available = SafeDirectoryExists(root.DetectionPath);
@@ -389,6 +399,7 @@ internal sealed partial class MonitorCore : IDisposable
         SeedDevin(todayStartMs, ref discovered, ref filesRead, ref bytesRead);
         SeedQoder(todayStartMs, ref discovered, ref filesRead, ref bytesRead);
         SeedOpenBitFun(nowMs, todayStartMs, ref discovered, ref filesRead, ref bytesRead);
+        SeedMinimaxCode(todayStartMs, ref discovered, ref filesRead, ref bytesRead);
         RefreshAgentContext();
         return new SeedReport(stopwatch.ElapsedMilliseconds, discovered, filesRead, bytesRead, _responsesSeen);
     }
@@ -410,6 +421,7 @@ internal sealed partial class MonitorCore : IDisposable
         var hermesChanged = false;
         var devinChanged = false;
         var qoderChanged = false;
+        var minimaxCodeChanged = false;
         List<string>? openBitFunPaths = null;
         foreach (var incoming in paths)
         {
@@ -457,6 +469,12 @@ internal sealed partial class MonitorCore : IDisposable
             if (_qoder?.IsWatchedPath(path) == true)
             {
                 qoderChanged = true;
+                continue;
+            }
+
+            if (_minimaxCode?.IsWatchedPath(path) == true)
+            {
+                minimaxCodeChanged = true;
                 continue;
             }
 
@@ -525,6 +543,11 @@ internal sealed partial class MonitorCore : IDisposable
             changed |= RefreshQoder();
         }
 
+        if (minimaxCodeChanged)
+        {
+            changed |= RefreshMinimaxCode();
+        }
+
         if (openBitFunPaths is not null)
         {
             changed |= RefreshOpenBitFun(openBitFunPaths, nowMs, todayStartMs);
@@ -557,6 +580,7 @@ internal sealed partial class MonitorCore : IDisposable
         changed |= RefreshHermes(discover: false);
         changed |= RefreshDevin();
         changed |= RefreshQoder();
+        changed |= RefreshMinimaxCode();
         changed |= RefreshOpenBitFun(null, nowMs);
         _connections.CloseIdle();
         List<TrackedFile>? due = null;
@@ -645,6 +669,17 @@ internal sealed partial class MonitorCore : IDisposable
         else
         {
             changed |= RediscoverOpenBitFun(nowMs, todayStartMs);
+        }
+
+        if (_minimaxCode is not null && !_minimaxCodeSeeded)
+        {
+            var (discovered, filesRead, bytesRead) = (0, 0, 0L);
+            SeedMinimaxCode(todayStartMs, ref discovered, ref filesRead, ref bytesRead);
+            changed = true;
+        }
+        else
+        {
+            changed |= RediscoverMinimaxCode(todayStartMs);
         }
 
         AddNewPiRoots();
@@ -762,6 +797,11 @@ internal sealed partial class MonitorCore : IDisposable
             return _openBitFun?.ActiveSessionCount(todayStartMs) ?? 0;
         }
 
+        if (kind == SourceKind.MinimaxCode)
+        {
+            return _minimaxCode?.ActiveSessionCount(todayStartMs) ?? 0;
+        }
+
         var mainOnly = WorkBuddyPaths.WritesWorkBuddyFormat(kind)
             || kind is SourceKind.Kimi or SourceKind.GrokBuild or SourceKind.Pi or SourceKind.Droid or SourceKind.QoderCli;
         var count = 0;
@@ -832,20 +872,25 @@ internal sealed partial class MonitorCore : IDisposable
             warnings.Add(new MonitorWarning.UnsupportedFormat(SourceKind.Qoder));
         }
 
+        if (_minimaxCode?.Unsupported == true)
+        {
+            warnings.Add(new MonitorWarning.UnsupportedFormat(SourceKind.MinimaxCode));
+        }
+
         return warnings;
     }
 
     public long MalformedLineCount =>
         _removedMalformedLines + _files.Values.Sum(f => f.Parser.MalformedLines) + (_openCode?.MalformedRows ?? 0)
         + (_openClaw?.MalformedLines ?? 0) + (_hermes?.MalformedLines ?? 0) + (_devin?.MalformedRows ?? 0) + (_qoder?.MalformedRows ?? 0)
-        + (_openBitFun?.MalformedRows ?? 0);
+        + (_openBitFun?.MalformedRows ?? 0) + (_minimaxCode?.MalformedRows ?? 0);
 
     public long OversizedLineCount => _removedOversizedLines + _files.Values.Sum(f => f.Tailer.OversizedLines) + (_hermes?.OversizedLines ?? 0);
 
     public int UnreadableFileCount =>
         _files.Values.Count(f => f.Unreadable) + (_openCode?.UnreadableCount ?? 0) + (_zcode?.UnreadableCount ?? 0)
         + (_openClaw?.UnreadableCount ?? 0) + (_hermes?.UnreadableCount ?? 0) + (_devin?.UnreadableCount ?? 0)
-        + (_qoder?.UnreadableCount ?? 0) + (_openBitFun?.UnreadableCount ?? 0);
+        + (_qoder?.UnreadableCount ?? 0) + (_openBitFun?.UnreadableCount ?? 0) + (_minimaxCode?.UnreadableCount ?? 0);
 
     public bool PartialHistory => _partialHistory;
 
@@ -864,27 +909,12 @@ internal sealed partial class MonitorCore : IDisposable
         ResolveParents();
         _engine.FollowPerfWatch(PerfWatch);
         var frame = _engine.Compute(nowMs, todayStartMs, observeLive);
-        var agents = frame.Agents
-            .Select(a => new AgentStatus(
-                a.Info.Id,
-                a.Info.Source,
-                a.Info.Project ?? string.Empty,
-                a.Info.Model,
-                a.Phase,
-                a.Info.IsSubagent,
-                a.Live,
-                a.RecentSpeed,
-                UnixTime.FromMs(a.Info.LastLineMs ?? nowMs),
-                a.ParentId)
-            {
-                Modes = a.Info.Modes, SessionModes = a.Info.SessionModes, ConfiguredModes = a.Info.ConfiguredModes,
-                Intelligence = a.Intelligence, Perf = a.Perf, Work = a.Work, Host = a.Info.Host,
-                InFlightSince = a.Phase == AgentPhase.Generating && a.Info.InFlightStartMs is { } start ? UnixTime.FromMs(start) : null,
-                OutputSinceInFlight = a.OutputSinceInFlight,
-                LastResponseEnd = a.LastEndMs is { } end ? UnixTime.FromMs(end) : null,
-                RepeatFailureAt = a.RepeatFailureMs is { } failure ? UnixTime.FromMs(failure) : null,
-            })
-            .ToList();
+        var agents = frame.Agents.Select(a => Status(a, nowMs)).ToList();
+        if (!ReferenceEquals(frame.RestingAgents, _restingFrames))
+        {
+            _restingFrames = frame.RestingAgents;
+            _resting = [.. frame.RestingAgents.Select(a => Status(a, nowMs))];
+        }
 
         var local = Enum.GetValues<SourceKind>()
             .Select(kind => WithEngineSums(
@@ -916,6 +946,7 @@ internal sealed partial class MonitorCore : IDisposable
             warnings)
         {
             SubsetPeaks = peaks.Item1,
+            Skydive = _skydive?.Read(nowMs, todayStartMs),
             HostSubsetPeaks = peaks.Item2,
             DayStart = DateTimeOffset.FromUnixTimeMilliseconds(todayStartMs),
             LiveCost = frame.LiveCost,
@@ -925,10 +956,31 @@ internal sealed partial class MonitorCore : IDisposable
             ObservedAtMs = _observedAtMs,
             Hosts = hosts,
             HostSources = hostSources,
+            RestingAgents = _resting,
         };
         _observedAtMs = null;
         return (snapshot, frame.Events);
     }
+
+    private static AgentStatus Status(AgentFrame a, long nowMs) => new(
+        a.Info.Id,
+        a.Info.Source,
+        a.Info.Project ?? string.Empty,
+        a.Info.Model,
+        a.Phase,
+        a.Info.IsSubagent,
+        a.Live,
+        a.RecentSpeed,
+        UnixTime.FromMs(a.Info.LastLineMs ?? nowMs),
+        a.ParentId)
+    {
+        Modes = a.Info.Modes, SessionModes = a.Info.SessionModes, ConfiguredModes = a.Info.ConfiguredModes,
+        Intelligence = a.Intelligence, Perf = a.Perf, Work = a.Work, Host = a.Info.Host,
+        InFlightSince = a.Phase == AgentPhase.Generating && a.Info.InFlightStartMs is { } start ? UnixTime.FromMs(start) : null,
+        OutputSinceInFlight = a.OutputSinceInFlight,
+        LastResponseEnd = a.LastEndMs is { } end ? UnixTime.FromMs(end) : null,
+        RepeatFailureAt = a.RepeatFailureMs is { } failure ? UnixTime.FromMs(failure) : null,
+    };
 
     /// <summary>A read that began at <paramref name="began"/> changed the engine: the next snapshot keeps the earliest such time.</summary>
     private void Observe(long began) => _observedAtMs = _observedAtMs is { } earliest ? Math.Min(earliest, began) : began;
@@ -1008,6 +1060,11 @@ internal sealed partial class MonitorCore : IDisposable
         {
             (path, available) = OpenBitFunLocation();
             rootEnabled = _openBitFun is not null;
+        }
+        else if (kind == SourceKind.MinimaxCode)
+        {
+            (path, available) = MinimaxCodeLocation();
+            rootEnabled = _minimaxCode is not null;
         }
         else if (kind == SourceKind.OpenCode)
         {

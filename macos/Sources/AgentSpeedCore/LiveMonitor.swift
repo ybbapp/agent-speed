@@ -165,6 +165,17 @@ public final class LiveMonitor {
         return TranscriptLocations.defaultOpenbitfunRoots.contains { $0.path == folder && OpenBitFunPaths.isDirectory(folder) }
     }
 
+    /// MiniMax Code's data folders: `$MINIMAX_DATA_DIR`, `$MAVIS_DATA_DIR` or `~/.minimax`, then every profile folder
+    /// `~/.minimax-<profile>` (the automatic entry of its location list, METRICS 4.24).
+    public nonisolated static var defaultMinimaxRoots: [URL] {
+        TranscriptLocations.defaultMinimaxRoots.map { URL(fileURLWithPath: $0.displayFolder, isDirectory: true) }
+    }
+
+    /// Whether a folder names a MiniMax Code database now: a data folder, its `v2` folder or its `v2/sqlite` folder.
+    public nonisolated static func minimaxLocationExists(_ url: URL) -> Bool {
+        MinimaxRoot.location(TranscriptDiscovery.normalizedRoot(url.path)).database != nil
+    }
+
     /// Qoder CLI's `projects` folders: `$QODER_CONFIG_DIR` or `~/.qoder`, then `$QODERCN_CONFIG_DIR` or `~/.qoder-cn`
     /// (the automatic entry of its location list).
     public nonisolated static var defaultQoderCliRoots: [URL] { TranscriptLocations.defaultQoderCliRoots }
@@ -177,6 +188,9 @@ public final class LiveMonitor {
     /// Command Code's `projects` folder: `<home>/.commandcode/projects`, `<home>` being `$HOME` (the automatic entry,
     /// METRICS 4.22).
     public nonisolated static var defaultCommandCodeRoot: URL { TranscriptLocations.defaultCommandCodeRoot }
+
+    /// Qianwen Go's data root: `~/Library/Application Support/Qianwen/qwen-agent` (the automatic entry, METRICS 4.23).
+    public nonisolated static var defaultQianwenGoRoot: URL { TranscriptLocations.defaultQianwenGoRoot }
 
     /// The sessions folder a configured Factory Droid folder names: its `sessions` folder when it has one (a `.factory`
     /// folder), else the folder itself (METRICS 4.16).

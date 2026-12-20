@@ -51,6 +51,28 @@ public sealed class SpendLedger
 
     public int Count => _rows.Count;
 
+    // A local-only view of the completed ledger. Keep token rows, reports and the persisted
+    // estimator untouched. The new rows carry no token or request observations.
+    internal SpendLedger WithSkydive(string account, IReadOnlyList<SkydiveMinute> minutes, SkydivePricing pricing)
+    {
+        var local = new SpendLedger();
+        foreach (var (key, value) in _rows)
+        {
+            local._rows.Add(key, value);
+        }
+
+        long seconds = 0, charged = 0;
+        foreach (var minute in minutes)
+        {
+            seconds += minute.Seconds;
+            var cumulative = pricing.MicroUsd(seconds);
+            local._rows[new RowKey(account, SourceKind.Codex, "\0skydive", minute.StartMs)] =
+                new Row { Cost = cumulative - charged, PublicModel = false };
+            charged = cumulative;
+        }
+        return local;
+    }
+
     public static long MinuteOf(long ms) => FloorDiv(ms, EstimateLimits.Minute) * EstimateLimits.Minute;
 
     /// <summary>Adds one response, or a minute's worth of them; a null cost is unpriced, null <paramref name="counts"/> unmeasured.</summary>
@@ -98,7 +120,18 @@ public sealed class SpendLedger
         }
     }
 
-    /// <summary>Whether a price-table model id has each word of a window's name as a <c>-</c>-separated token.</summary>
+    /// <summary>QUOTAS 10.3: keep modelWeek's case-insensitive words distinct from the exact group names.</summary>
+    internal static string? ModelFilter(QuotaWindowKind kind, string? name)
+    {
+        if (kind == QuotaWindowKind.ModelWeek)
+        {
+            return name?.ToLowerInvariant();
+        }
+
+        return name is "Gemini" or "Gemini Argon" or "Claude/GPT" ? name : null;
+    }
+
+    /// <summary>Gemini Argon and modelWeek both require every word as a separate token.</summary>
     public static bool ModelMatches(string model, string? name)
     {
         ArgumentNullException.ThrowIfNull(model);
@@ -108,6 +141,16 @@ public sealed class SpendLedger
         }
 
         var tokens = model.ToLowerInvariant().Split('-');
+        if (name == "Gemini")
+        {
+            return Array.IndexOf(tokens, "gemini") >= 0 && Array.IndexOf(tokens, "argon") < 0;
+        }
+
+        if (name == "Claude/GPT")
+        {
+            return Array.IndexOf(tokens, "gemini") < 0;
+        }
+
         foreach (var part in name.ToLowerInvariant().Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))
         {
             if (Array.IndexOf(tokens, part) < 0)

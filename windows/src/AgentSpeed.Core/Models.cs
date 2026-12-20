@@ -59,6 +59,9 @@ public enum SourceKind
 
     /// <summary>Qianwen Go desktop sessions (METRICS 4.23).</summary>
     QianwenGo,
+
+    /// <summary>MiniMax Code (the <c>mcode</c> CLI, the desktop app's local mode): its runtime database, one agent per session, METRICS 4.24.</summary>
+    MinimaxCode,
 }
 
 public enum AgentPhase
@@ -96,6 +99,40 @@ public readonly record struct Rate(double Output = 0, double Total = 0)
     public double ValueFor(SpeedMetric metric) => metric == SpeedMetric.Output ? Output : Total;
 
     public static Rate Zero => default;
+}
+
+/// <summary>Local Skydive history. Commands are neither tokens nor API requests.</summary>
+public sealed record SkydiveActivity(long CommandsToday, long RecentCommands, bool Active)
+{
+    public const int WindowSeconds = 5;
+    public double CommandsPerSecond => (double)RecentCommands / WindowSeconds;
+    public SkydiveDay? Today { get; init; }
+
+    // Local quota estimation only. Never serialized as token usage or sent to a reporting service.
+    internal IReadOnlyList<SkydiveMinute> Minutes { get; init; } = [];
+}
+
+/// <summary>Credit equivalent, independent of the API token price table.</summary>
+public readonly record struct SkydivePricing(bool Fastest, decimal UsdPerThousand)
+{
+    public int CreditsPerMinute => Fastest ? 500 : 50;
+    public decimal Credits(long seconds) => (decimal)seconds * CreditsPerMinute / 60m;
+    public long MicroUsd(long seconds) => (long)Math.Round(Credits(seconds) * UsdPerThousand * 1000m);
+}
+
+internal readonly record struct SkydiveMinute(long StartMs, int Seconds);
+
+/// <summary>Skydive event metadata only. Active seconds are an estimate, never a billing receipt.</summary>
+public sealed record SkydiveDay(DateOnly Day, long Commands, long Results, long Reasoning, long ActiveSeconds, long PeakCommands)
+{
+    /// <summary>Local clock hours while the source still retains all events. Only day totals persist.</summary>
+    public IReadOnlyDictionary<int, SkydiveDay>? Hours { get; init; }
+
+    /// <summary>Local minute of day, 0 through 1439. Like Hours, derived in memory only.</summary>
+    public IReadOnlyDictionary<int, SkydiveDay>? MinuteActivity { get; init; }
+
+    public double Average => ActiveSeconds > 0 ? (double)Commands / ActiveSeconds : 0;
+    public double Peak => (double)PeakCommands / SkydiveActivity.WindowSeconds;
 }
 
 /// <param name="Time">Start of the one-second bucket.</param>
@@ -263,6 +300,9 @@ public sealed record SpeedSnapshot(
     ResponseSummary? LastResponse,
     IReadOnlyList<MonitorWarning> Warnings)
 {
+    /// <summary>Local display only. Null when no Skydive history is readable.</summary>
+    public SkydiveActivity? Skydive { get; init; }
+
     /// <summary>
     /// Today's measured output peak of every source set requested with <see cref="LiveMonitor.SetSubsets"/>
     /// (METRICS 6.8), keyed by the requested set: the maximum 3-bucket trailing average of the enabled members' summed
@@ -307,6 +347,13 @@ public sealed record SpeedSnapshot(
     /// remote host is configured. Per source they add up to <see cref="Sources"/>.
     /// </summary>
     public IReadOnlyList<HostSourceStatus> HostSources { get; init; } = [];
+
+    /// <summary>
+    /// What the boards' resting rows are chosen from (DESIGN 2c, <i>Resting rows</i>): per (host, source) cell without an agent in
+    /// <see cref="Agents"/>, its 5 latest root agents with a line today, idle with their resting score; latest first, then by id
+    /// (ordinal).
+    /// </summary>
+    public IReadOnlyList<AgentStatus> RestingAgents { get; init; } = [];
 
     /// <summary>The measured peak of <paramref name="key"/> from <see cref="SubsetPeaks"/> or <see cref="HostSubsetPeaks"/>; null when not requested.</summary>
     public double? MeasuredPeak(SubsetKey key) => key.HasHosts
@@ -362,6 +409,7 @@ public abstract record SpeedEvent
 /// <param name="OpenBitFunRoot">An OpenBitFun user data folder, its <c>data/token_usage</c> folder or a home in place of its list.</param>
 /// <param name="CommandCodeRoot">A Command Code config folder or its <c>projects</c> folder in place of its list.</param>
 /// <param name="QianwenGoRoot">A Qianwen Go <c>qwen-agent</c> data folder in place of its list.</param>
+/// <param name="MinimaxCodeRoot">A MiniMax Code data folder, its <c>v2</c> folder or its <c>v2/sqlite</c> folder in place of its list.</param>
 public sealed record MonitorConfiguration(
     IReadOnlySet<SourceKind> EnabledSources,
     string? CodexRoot = null,
@@ -386,13 +434,17 @@ public sealed record MonitorConfiguration(
     string? CodeBuddyCodeRoot = null,
     string? OpenBitFunRoot = null,
     string? CommandCodeRoot = null,
-    string? QianwenGoRoot = null)
+    string? QianwenGoRoot = null,
+    string? MinimaxCodeRoot = null)
 {
     public static MonitorConfiguration Default { get; } =
         new(new HashSet<SourceKind>(Enum.GetValues<SourceKind>()));
 
     /// <summary>Every source's location list (METRICS 2.1); remote hosts never use them (REMOTE 3.3).</summary>
     public LocationLists Locations { get; init; } = LocationLists.Automatic;
+
+    // Non-token source. Older callers supplying only an enabled set inherit Codex's switch.
+    public bool SkydiveEnabled { get; init; } = EnabledSources.Contains(SourceKind.Codex);
 
     /// <summary>The list a folder is read from: its single-folder parameter as <c>[path]</c> when set, else its list.</summary>
     public IReadOnlyList<DataLocation> ListOf(LocationFolder folder) =>
@@ -423,18 +475,21 @@ public sealed record MonitorConfiguration(
         LocationFolder.OpenBitFun => OpenBitFunRoot,
         LocationFolder.CommandCode => CommandCodeRoot,
         LocationFolder.QianwenGo => QianwenGoRoot,
+        LocationFolder.MinimaxCode => MinimaxCodeRoot,
         _ => null,
     };
 
     public bool Equals(MonitorConfiguration? other) =>
         other is not null
         && EnabledSources.SetEquals(other.EnabledSources)
+        && SkydiveEnabled == other.SkydiveEnabled
         && LocationFolders.All.All(folder => ListOf(folder).SequenceEqual(other.ListOf(folder)));
 
     public override int GetHashCode()
     {
         var hash = new HashCode();
         hash.Add(EnabledSources.Count);
+        hash.Add(SkydiveEnabled);
         foreach (var folder in LocationFolders.All)
         {
             foreach (var entry in ListOf(folder))

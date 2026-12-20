@@ -10,6 +10,7 @@ using AgentSpeed.Presentation.Heat;
 using AgentSpeed.Presentation.Localization;
 using AgentSpeed.Presentation.Settings.Boards;
 using AgentSpeed.Presentation.Settings.Orbs;
+using AgentSpeed.Presentation.Share;
 using AgentSpeed.Presentation.Titles;
 
 namespace AgentSpeed.Presentation.Settings;
@@ -46,6 +47,7 @@ public static class SettingsSerializer
             w.WriteBoolean("coloredGlyph", s.BarColoredGlyph);
             w.WriteBoolean("showUnit", s.BarShowUnit);
             w.WriteBoolean("systemUsage", s.BarSystemUsage);
+            w.WriteBoolean("skydive", s.BarSkydive);
             w.WriteBoolean("secondary", s.BarSecondary);
             w.WriteBoolean("intelligence", s.BarIntelligence);
             w.WriteString("quota", BarQuotaSettings.Key(s.BarQuota));
@@ -103,6 +105,9 @@ public static class SettingsSerializer
 
             w.WriteStartObject("sources");
             w.WriteBoolean("codex", s.CodexEnabled);
+            w.WriteBoolean("skydive", s.SkydiveEnabled);
+            w.WriteBoolean("skydiveFastest", s.SkydiveFastest);
+            w.WriteNumber("skydiveUsdPerThousand", s.SkydiveUsdPerThousand);
             w.WriteBoolean("claudeCode", s.ClaudeCodeEnabled);
             w.WriteBoolean("claudeDesktop", s.ClaudeDesktopEnabled);
             w.WriteBoolean("deepseek", s.DeepSeekEnabled);
@@ -126,6 +131,7 @@ public static class SettingsSerializer
             w.WriteBoolean("openbitfun", s.OpenBitFunEnabled);
             w.WriteBoolean("commandCode", s.CommandCodeEnabled);
             w.WriteBoolean("qianwenGo", s.QianwenGoEnabled);
+            w.WriteBoolean("minimaxCode", s.MinimaxCodeEnabled);
             // The single folders of an earlier version go back exactly as loaded, so a downgrade still finds them (METRICS 2.1).
             foreach (var (folder, path) in s.LegacyRoots)
             {
@@ -147,21 +153,7 @@ public static class SettingsSerializer
             w.WriteEndObject();
 
             w.WriteStartObject("history");
-            if (s.HistoryWindow is { } frame)
-            {
-                w.WriteStartObject("window");
-                w.WriteNumber("left", Math.Round(frame.Left, 2));
-                w.WriteNumber("top", Math.Round(frame.Top, 2));
-                w.WriteNumber("width", Math.Round(frame.Width, 2));
-                w.WriteNumber("height", Math.Round(frame.Height, 2));
-                w.WriteBoolean("maximized", frame.Maximized);
-                w.WriteEndObject();
-            }
-            else
-            {
-                w.WriteNull("window");
-            }
-
+            WriteWindowFrame(w, "window", s.HistoryWindow);
             w.WriteString("modeKind", s.HistoryModeKind == ExecutionModeKind.Speed ? "speed" : "effort");
             w.WriteStartObject("perfSort");
             w.WriteString("column", PerfSortName(s.HistoryPerfSort.Column));
@@ -169,6 +161,27 @@ public static class SettingsSerializer
             w.WriteEndObject();
 
             w.WriteEndObject();
+
+            w.WriteString("shareKind", ShareKinds.Key(s.ShareKind));
+            w.WriteBoolean("shareShowsCost", s.ShareShowsCost);
+            if (s.ShareRecentTitles.Count > 0)
+            {
+                w.WriteStartObject("shareRecentTitles");
+                foreach (var (language, recent) in s.ShareRecentTitles)
+                {
+                    w.WriteStartArray(language);
+                    foreach (var index in recent)
+                    {
+                        w.WriteNumberValue(index);
+                    }
+
+                    w.WriteEndArray();
+                }
+
+                w.WriteEndObject();
+            }
+
+            WriteWindowFrame(w, "shareWindow", s.ShareWindow);
 
             w.WriteStartObject("cost");
             w.WriteString("currency", s.Cost.Currency);
@@ -291,6 +304,7 @@ public static class SettingsSerializer
             BarColoredGlyph = ReadBool(taskbar, "coloredGlyph", d.BarColoredGlyph),
             BarShowUnit = ReadBool(taskbar, "showUnit", d.BarShowUnit),
             BarSystemUsage = ReadBool(taskbar, "systemUsage", d.BarSystemUsage),
+            BarSkydive = ReadBool(taskbar, "skydive", d.BarSkydive),
             BarSecondary = ReadBool(taskbar, "secondary", d.BarSecondary),
             BarIntelligence = legacyIntelligence || ReadBool(taskbar, "intelligence", d.BarIntelligence),
             BarQuota = BarQuotaSettings.Parse(ReadString(taskbar, "quota")),
@@ -310,6 +324,9 @@ public static class SettingsSerializer
             CelebratePeaks = ReadBool(effects, "celebratePeaks", d.CelebratePeaks),
             ResponsePulses = ReadBool(effects, "responsePulses", d.ResponsePulses),
             CodexEnabled = ReadBool(sources, "codex", d.CodexEnabled),
+            SkydiveEnabled = ReadBool(sources, "skydive", ReadBool(sources, "codex", d.SkydiveEnabled)),
+            SkydiveFastest = ReadBool(sources, "skydiveFastest", false),
+            SkydiveUsdPerThousand = Math.Clamp(ReadDouble(sources, "skydiveUsdPerThousand", d.SkydiveUsdPerThousand), 0, 100000),
             ClaudeCodeEnabled = ReadBool(sources, "claudeCode", d.ClaudeCodeEnabled),
             ClaudeDesktopEnabled = ReadBool(sources, "claudeDesktop", d.ClaudeDesktopEnabled),
             DeepSeekEnabled = ReadBool(sources, "deepseek", d.DeepSeekEnabled),
@@ -333,11 +350,16 @@ public static class SettingsSerializer
             OpenBitFunEnabled = ReadBool(sources, "openbitfun", d.OpenBitFunEnabled),
             CommandCodeEnabled = ReadBool(sources, "commandCode", d.CommandCodeEnabled),
             QianwenGoEnabled = ReadBool(sources, "qianwenGo", d.QianwenGoEnabled),
+            MinimaxCodeEnabled = ReadBool(sources, "minimaxCode", d.MinimaxCodeEnabled),
             LegacyRoots = ReadLegacyRoots(sources),
             StoredLocations = root.TryGetProperty("sourceLocations", out var locations) ? LocationLists.Read(locations) : null,
-            HistoryWindow = ReadWindowFrame(history is { } h ? Child(h, "window") : null),
+            HistoryWindow = ReadWindowFrame(history is { } h ? Child(h, "window") : null, WindowFrame.ValidHistory),
             HistoryModeKind = ReadString(history, "modeKind") == "speed" ? ExecutionModeKind.Speed : ExecutionModeKind.Effort,
             HistoryPerfSort = ReadPerfSort(history is { } ph ? Child(ph, "perfSort") : null),
+            ShareKind = ShareKinds.Parse(ReadString(root, "shareKind")) ?? d.ShareKind,
+            ShareShowsCost = ReadBool(root, "shareShowsCost", d.ShareShowsCost),
+            ShareRecentTitles = ReadRecentTitles(root),
+            ShareWindow = ReadWindowFrame(Child(root, "shareWindow"), WindowFrame.ValidShare),
             ChartSeconds = (int)Math.Round(ReadDouble(dashboard, "chartSeconds", d.ChartSeconds)),
             AgentsExpanded = ReadBool(dashboard, "agentsExpanded", d.AgentsExpanded),
             HeroLastTitle = ReadString(dashboard, "heroLastTitle"),
@@ -546,7 +568,7 @@ public static class SettingsSerializer
         _ => "cache",
     };
 
-    private static WindowFrame? ReadWindowFrame(JsonElement? window)
+    private static WindowFrame? ReadWindowFrame(JsonElement? window, Func<WindowFrame?, WindowFrame?> valid)
     {
         if (window is null)
         {
@@ -559,7 +581,49 @@ public static class SettingsSerializer
             ReadDouble(window, "width", double.NaN),
             ReadDouble(window, "height", double.NaN),
             ReadBool(window, "maximized", false));
-        return WindowFrame.ValidHistory(frame);
+        return valid(frame);
+    }
+
+    private static void WriteWindowFrame(Utf8JsonWriter writer, string name, WindowFrame? window)
+    {
+        if (window is not { } frame)
+        {
+            writer.WriteNull(name);
+            return;
+        }
+
+        writer.WriteStartObject(name);
+        writer.WriteNumber("left", Math.Round(frame.Left, 2));
+        writer.WriteNumber("top", Math.Round(frame.Top, 2));
+        writer.WriteNumber("width", Math.Round(frame.Width, 2));
+        writer.WriteNumber("height", Math.Round(frame.Height, 2));
+        writer.WriteBoolean("maximized", frame.Maximized);
+        writer.WriteEndObject();
+    }
+
+    /// <summary><c>shareRecentTitles</c>: per app language, the non-negative indices, at most the last 2048.</summary>
+    private static IReadOnlyDictionary<string, IReadOnlyList<int>> ReadRecentTitles(JsonElement root)
+    {
+        if (!root.TryGetProperty("shareRecentTitles", out var value) || value.ValueKind != JsonValueKind.Object)
+        {
+            return ShareRecentTitleMap.Empty;
+        }
+
+        var lists = new Dictionary<string, IReadOnlyList<int>>(StringComparer.Ordinal);
+        foreach (var property in value.EnumerateObject())
+        {
+            if (!LanguageCodes.All.Contains(property.Name) || property.Value.ValueKind != JsonValueKind.Array)
+            {
+                continue;
+            }
+
+            lists[property.Name] = property.Value.EnumerateArray()
+                .Where(e => e.ValueKind == JsonValueKind.Number && e.TryGetInt32(out var index) && index >= 0)
+                .Select(e => e.GetInt32())
+                .ToArray();
+        }
+
+        return ShareRecentTitleMap.Clean(lists);
     }
 
     private static T ReadEnum<T>(JsonElement? parent, string name, T fallback)

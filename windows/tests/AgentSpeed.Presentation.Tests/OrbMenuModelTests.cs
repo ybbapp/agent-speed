@@ -51,13 +51,25 @@ public class OrbMenuModelTests
         Assert.Equal(
             [
                 En["orbs.sources.all"], Separator,
-                En["orbs.style"], En["orbs.sources"], En["orbs.unit"], En["orbs.traffic"], En["orbs.showName"], En["menu.size"], En["menu.effects"], Separator,
+                En["share.menu"], Separator,
+                En["orbs.style"], En["orbs.sources"], En["orbs.unit"], En["win.orb.readout"], En["orbs.showName"], En["menu.size"], En["menu.effects"], Separator,
                 En["menu.alwaysOnTop"], En["menu.clickThrough"], Separator,
                 En["orbs.add"], En["menu.orb.duplicate"], En["menu.orb.split"], En["menu.orb.mergeAll"], En["boards.add"], Separator,
                 En["menu.orb.hide"], En["menu.orb.remove"], Separator,
                 En["menu.orb.settings"], En["menu.dashboard"], En["menu.quit"],
             ],
             Outline(menu));
+    }
+
+    [Fact]
+    public void TheShareEntryComesRightAfterTheHeader()
+    {
+        var menu = OrbMenu(With(Orb("o0")));
+        Assert.True(Assert.IsType<MenuRow>(menu.Entries[0]).IsHeader);
+        Assert.IsType<MenuSeparator>(menu.Entries[1]);
+        Assert.Equal(ShareMenuModel.Entry(En), menu.Entries[2]);
+        Assert.IsType<MenuSeparator>(menu.Entries[3]);
+        Assert.DoesNotContain(menu.Rows.Skip(1), r => r.Action is MenuAction.OpenShare);
     }
 
     [Fact]
@@ -177,8 +189,8 @@ public class OrbMenuModelTests
         Assert.Equal(new MenuAction.SetOrbAllSources("a"), sources.Rows.First().Action);
         Assert.IsType<MenuSeparator>(sources.Entries[1]);
         Assert.Equal(Enum.GetValues<SourceKind>().Select(k => En[DisplayText.SourceKey(k)]), sources.Rows.Skip(1).Select(r => r.Label));
-        Assert.Equal(["Devin", "Qoder IDE", "Qoder CLI", "CodeBuddy Code", "OpenBitFun", "Command Code", "Qianwen Go"],
-            sources.Rows.TakeLast(7).Select(r => r.Label));
+        Assert.Equal(["Devin", "Qoder IDE", "Qoder CLI", "CodeBuddy Code", "OpenBitFun", "Command Code", "Qianwen Go", "MiniMax Code"],
+            sources.Rows.TakeLast(8).Select(r => r.Label));
 
         foreach (var kind in Enum.GetValues<SourceKind>())
         {
@@ -343,7 +355,7 @@ public class OrbMenuModelTests
 
         Assert.Equal(
             [
-                En["menu.dashboard"], En["history.open"], Separator,
+                En["menu.dashboard"], En["share.menu"], En["history.open"], Separator,
                 En["menu.size"], En["menu.effects"], En["menu.alwaysOnTop"], En["menu.clickThrough"], En["menu.hideOrb"],
                 En["boards.add"], En["settings.bar.show"], Separator,
                 En["menu.settings"], En["menu.about"], En["update.check"] + "…", Separator, En["menu.quit"],
@@ -351,6 +363,7 @@ public class OrbMenuModelTests
             Outline(menu));
         Assert.True(Row(menu, "menu.dashboard").IsDefault);
         Assert.Equal(new MenuAction.OpenHistory(), Row(menu, "history.open").Action);
+        Assert.Equal(ShareMenuModel.Entry(En), Row(menu, "share.menu"));
         Assert.Equal([En["menu.size.large"]], Sub(menu, "menu.size").Rows.Where(r => r.IsChecked).Select(r => r.Label));
         Assert.Equal(new MenuAction.SetOrbSize("solo", 112), Sub(menu, "menu.size").Rows.First().Action);
         Assert.Equal(new MenuAction.SetOrbAlwaysOnTop("solo", false), Row(menu, "menu.alwaysOnTop").Action);
@@ -380,7 +393,7 @@ public class OrbMenuModelTests
 
         Assert.Equal(
             [
-                En["menu.dashboard"], En["history.open"], Separator,
+                En["menu.dashboard"], En["share.menu"], En["history.open"], Separator,
                 En["settings.orb"], En["menu.effects"], En["menu.hideOrbs"], En["boards.add"], En["settings.bar.show"], Separator,
                 En["menu.settings"], En["menu.about"], En["update.check"] + "…", Separator, En["menu.quit"],
             ],
@@ -394,7 +407,7 @@ public class OrbMenuModelTests
         var first = orbs.Rows.First();
         Assert.Null(first.Icon);
         Assert.Null(first.Detail);
-        Assert.Equal(Labels("orbs.visible", "menu.clickThrough", "orbs.showName", "orbs.unit", "orbs.traffic", Separator, "menu.orb.settings"), Outline(first.Submenu!));
+        Assert.Equal(Labels("orbs.visible", "menu.clickThrough", "orbs.showName", "orbs.unit", "win.orb.readout", Separator, "menu.orb.settings"), Outline(first.Submenu!));
         Assert.True(Row(first.Submenu!, "orbs.visible").IsChecked);
         Assert.Equal(new MenuAction.SetOrbVisible("a", false), Row(first.Submenu!, "orbs.visible").Action);
 

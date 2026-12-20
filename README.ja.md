@@ -4,7 +4,7 @@
 
 # Agent Speed
 
-**AI agent が全力で走る瞬間を、目で感じる。** Codex・Claude Code・Claude Desktop・DSH（DeepSeek Harness）・OpenCode・Gemini CLI・omp・Antigravity・WorkBuddy・WorkBuddy AI・ZCode・Kimi Code CLI・Grok Build のトークン速度をリアルタイムに映し出すネイティブ計器。待機中は静かに、レッドラインでは燃え上がる。
+**AI agent が全力で走る瞬間を、目で感じる。** Codex・Claude Code・Claude Desktop・DSH（DeepSeek Harness）・OpenCode・Gemini CLI・omp・Antigravity・WorkBuddy・WorkBuddy AI・ZCode・Kimi Code CLI・Grok Build・MiniMax Code のトークン速度をリアルタイムに映し出すネイティブ計器。待機中は静かに、レッドラインでは燃え上がる。
 
 [English](README.md) · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md)
 
@@ -66,6 +66,7 @@ curl -fsSL https://raw.githubusercontent.com/zoefix/agent-speed/main/install.sh 
 - **システム使用率**——コンピューター全体の CPU とメモリの使用率。ダッシュボードに 2 列で割合と直近 1 分間の推移を表示し、メニューバー／タスクバーでも通信速度の横に表示できます（Linux はダッシュボードのみ）。表示している間だけ読み取ります。
 - **称号テーマ**——9 種類のスピード称号：「乗り物」「動物」「風力階級」「宇宙」「仙道修行」「武芸の道」「魔法の位階」「ゲームランク」「エンジニアの道」。自分だけの称号も最大 8 個まで作れます。乗り物以外のテーマでは、ダッシュボードのメーターに光る称号バッジが表示されます。
 - **使用履歴**——最も古い記録から毎日の出力・入力トークン、リクエスト数、平均速度とピーク、費用と通信量を、ソース別に今日・昨日・任意の期間でグラフ表示。モデルごとの速度も確認でき、CSV に書き出せます。保存するのは日ごとの集計だけなので、ツールが古い記録を削除しても履歴は残ります。
+- **実績をシェア**——日報・週報・月報・年報・通算記録（過去の期間を含む）をワンクリックで 1080×1350 の画像にし、「称号を引き直す」に対応した MVP の称号・座右の銘と、費用が最も高いモデルの開発元の AI キャラクターの立ち絵を元画像から合成して添えます。「費用を表示」をオフにできるほか、「画像をコピー」、「保存…」での PNG 保存、「共有…」（macOS／Windows のシステム共有）に対応し、集計と描画はすべてローカルで完結するため、プロジェクト名や会話の内容は含まれません。
 - **リモートホスト（任意）**——SSH でつないだ Linux サーバー上で働く agent も、手元の agent と並べて表示。自分の SSH 設定と鍵をそのまま使い、読み取り専用の小さなプログラムをホストへ自動で配置します。送り返すのは token 数・時刻・モデルだけで、会話の内容は一切送りません。Windows では WSL ディストリビューションも追加できます。フローティングメーター、ボード、パネル、使用履歴でホストごとにも合計でも見られます。
 - **ローカルネットワーク（任意）**——ライブ速度を自作のデスクディスプレイやスマートホーム、スクリプトに表示。ネットワーク内のデバイスはアクセスキーを付けて HTTP・WebSocket・TCP で読み取れ、追加したデバイスへはアプリが UDP（ブロードキャスト可）または HTTP POST で送信します。速度の数値だけを、ローカルネットワーク内だけで。詳しくは[開発者向けガイド](spec/LAN.md)へ。
 - **ライブ送信（任意）**——初期設定はオフ。参加したいときは、選んだユーザー名で、[Codex Radar](https://codexradar.com/) のスピードランキングなど好きな API にライブの数値を共有できます。会話の内容、ファイル、プロジェクト名は一切送りません。詳しくは[プライバシー](#プライバシー)へ。
@@ -114,9 +115,12 @@ Agent Speed は、agent がすでにローカルに書き出している記録�
 | CodeBuddy Code（`codebuddy`・`cbc`） | `~/.codebuddy/projects`（または `$CODEBUDDY_CONFIG_DIR/projects`） |
 | OpenBitFun（デスクトップアプリと `openbitfun`） | アプリデータフォルダー内の台帳 `openbitfun/data/token_usage/records`（macOS `~/Library/Application Support`、Windows `%APPDATA%`、Linux `~/.config`。または `$OPENBITFUN_USER_ROOT`）と `~/.openbitfun`（または `$OPENBITFUN_HOME`） |
 | Command Code（`cmd`・`cmdc`、CLI と VS Code 拡張機能） | `~/.commandcode/projects`（`HOME` が設定されているときは `$HOME/.commandcode/projects`。Windows でも同じ） |
-| 千問 Go!（Windows デスクトップ版のローカルタスク） | `%LOCALAPPDATA%\Qianwen\User Data\qwen-agent` または単一アカウントの `projects` フォルダ |
+| 千問 Go!（デスクトップ版のローカルタスク、Windows と macOS） | アプリのデータフォルダ内の `qwen-agent`（Windows `%LOCALAPPDATA%\Qianwen\User Data`、macOS `~/Library/Application Support/Qianwen`）または単一アカウントの `projects` フォルダ |
+| MiniMax Code（`mcode` CLI とデスクトップ版のローカルモード） | `~/.minimax/v2/sqlite/runtime-state.sqlite`（Windows は `%USERPROFILE%\.minimax`。または `$MINIMAX_DATA_DIR`・`$MAVIS_DATA_DIR`）と各プロファイルフォルダー `~/.minimax-<プロファイル>` |
 
-千問 Go! はモデルの呼び出しが完了するたびに使用量を記録します。生成中は直近の速度から推定し、並列ツールの最後の結果が返ると計測を再開します。ポイント残高、5 時間枠、7 日間枠はセッションとは別のローカルキャッシュから読み取ります。千問 Go! の利用枠パネルを開くと更新されます。「設定 → データソース」で読み取りを個別に無効にできます。クラウドタスクや通常のチャットは対象外です。
+**OpenAI Skydive（Windows）** はソースの Codex の下に表示されます。Skydive を選ぶと、コマンド数、稼働時間、推定費用のグラフを切り替えられます。日付を選んで時間別または分ごとの明細を並べ替え、CSV に出力できます。ローカルの記録が期限切れになっても日別の合計は残ります。[ローカル履歴](spec/METRICS.md#13-skydive-commands-windows)からの推定費用は Codex の今日の費用、利用履歴、ローカルの週間利用枠の推定に反映されます。タスクバー、オーブ、ボード、共有カードの費用にも含まれます。「設定 → データソース → Codex · Skydive」で速度とクレジット単価を変更できます。無操作での聴取時間が記録されず、請求額と異なる場合があります。
+
+千問 Go! はモデルの呼び出しが完了するたびに使用量を記録します。生成中は直近の速度から推定し、並列ツールの最後の結果が返ると計測を再開します。ポイント残高、5 時間枠、7 日間枠はセッションとは別のローカルキャッシュから読み取ります。千問 Go! の利用枠パネルを開くと更新されます。「設定 → データソース」で読み取りを個別に無効にできます。クラウドタスクや通常のチャットは対象外です。千問には Linux 版がないため、Linux 版に千問 Go! のソースはありません。
 
 思考速度には記録された推論トークン数を優先して使用します。記録がない場合は、同じ応答内の推論・回答・ツール呼び出しの長さを重み付けして割合を推定し、`≈` を付けて表示します。推論トークンは出力の合計に含まれます。スコアカードには直近 30 分間に計測した最新 20 件のうち、推論を含む応答が 3 件以上ある場合に表示されます。
 
@@ -126,7 +130,7 @@ Grok Build のターン別・モデル別バッチに保存されたトークン
 
 テスト可能な完全な仕様は [`spec/METRICS.md`](spec/METRICS.md) にあります。3 つのプラットフォームのアプリはすべて同じテストデータと独立した[リファレンス実装](spec/tools/reference.py)で相互検証されています。
 
-Claude Desktop の通常のチャット会話はローカルに保存されないため、計測できません。WorkBuddy でクラウド実行された会話も集計されません。
+Claude Desktop の通常のチャット会話はローカルに保存されないため、計測できません。WorkBuddy でクラウド実行された会話や、MiniMax Code デスクトップ版のクラウドタスク・Web 版も集計されません。
 
 Qoder CLI と Qoder デスクトップアプリは、Qoder 独自のモデルではトークン使用量をローカルに保存しません（記録の数値はすべて 0）。そのためセッションと状態だけが表示されます。`QODER_EXPOSE_TOKEN_USAGE=1`（中国版は `QODERCN_EXPOSE_TOKEN_USAGE=1`）を付けて `qodercli` を起動すると、トークンと速度が表示されます。デスクトップアプリでは、この環境変数をアプリ自体に設定してから開き直してください。Mac はターミナルで `launchctl setenv QODER_EXPOSE_TOKEN_USAGE 1` を実行（ログアウトや再起動のたびに再実行）、Windows は同じ名前のユーザー環境変数を追加します。
 

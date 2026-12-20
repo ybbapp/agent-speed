@@ -19,6 +19,7 @@ extension TranscriptFamily {
         case .qoderCli: .qoderCli
         case .codebuddyCode: .codebuddyCode
         case .commandCode: .commandCode
+        case .qianwenGo: .qianwenGo
         }
     }
 }
@@ -48,7 +49,7 @@ extension MonitorConfiguration {
         case .kimi, .grokBuild: return TranscriptLocations.sessionsFolder(url)
         case .droid: return DroidPaths.sessionsFolder(url)
         case .qoderCli: return QoderPaths.cliProjectsFolder(url)
-        case .codex, .claude, .dsh, .gemini, .omp, .pi: return url
+        case .codex, .claude, .dsh, .gemini, .omp, .pi, .qianwenGo: return url
         }
     }
 
@@ -221,6 +222,18 @@ extension MonitorConfiguration {
         }.filter { seen.insert($0).inserted }
     }
 
+    /// MiniMax Code's roots (METRICS 2, 4.24): the automatic data folder and profile folders, and every user location,
+    /// each once.
+    var resolvedMinimaxRoots: [MinimaxRoot] {
+        var seen: Set<MinimaxRoot> = []
+        return locations[.minimaxCode].flatMap { location -> [MinimaxRoot] in
+            switch location {
+            case .automatic: minimaxAutomaticRoots ?? TranscriptLocations.defaultMinimaxRoots
+            case .path(let path): [.location(TranscriptDiscovery.normalizedRoot(path))]
+            }
+        }.filter { seen.insert($0).inserted }
+    }
+
     /// The zone Hermes's wall-clock times are read in: this computer's, unless a test sets one.
     var resolvedHermesTimeZone: TimeZone { hermesTimeZone ?? .autoupdatingCurrent }
 
@@ -233,6 +246,7 @@ extension MonitorConfiguration {
     var readsDevin: Bool { enabledSources.contains(.devin) }
     var readsQoder: Bool { enabledSources.contains(.qoder) }
     var readsOpenbitfun: Bool { enabledSources.contains(.openbitfun) }
+    var readsMinimax: Bool { enabledSources.contains(.minimaxCode) }
 
     func reads(_ family: TranscriptFamily) -> Bool {
         family.sources.contains { enabledSources.contains($0) }
@@ -251,6 +265,7 @@ extension MonitorConfiguration {
             || resolvedDevinRoots != other.resolvedDevinRoots
             || resolvedQoderRoots != other.resolvedQoderRoots
             || resolvedOpenbitfunRoots != other.resolvedOpenbitfunRoots
+            || resolvedMinimaxRoots != other.resolvedMinimaxRoots
     }
 }
 

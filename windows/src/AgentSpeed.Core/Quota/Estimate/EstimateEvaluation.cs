@@ -15,6 +15,10 @@ public sealed partial class EstimateEvaluation
 
     private readonly Dictionary<(string Account, string Window), Current> _current = [];
 
+    private SpendLedger? _localWeek;
+    private SpendLedger LedgerFor(QuotaWindowKind kind) =>
+        kind == QuotaWindowKind.SevenDay && _localWeek is not null ? _localWeek : Model.Ledger;
+
     private EstimateEvaluation(EstimateModel model, long nowMs)
     {
         Model = model;
@@ -32,7 +36,12 @@ public sealed partial class EstimateEvaluation
     public static EstimateEvaluation Of(EstimateModel model, long nowMs)
     {
         ArgumentNullException.ThrowIfNull(model);
-        var evaluation = new EstimateEvaluation(model, nowMs);
+        return EvaluateWith(model, nowMs, null);
+    }
+
+    internal static EstimateEvaluation EvaluateWith(EstimateModel model, long nowMs, SpendLedger? localWeek)
+    {
+        var evaluation = new EstimateEvaluation(model, nowMs) { _localWeek = localWeek };
         evaluation.Evaluate();
         return evaluation;
     }
@@ -65,12 +74,12 @@ public sealed partial class EstimateEvaluation
             var (account, window, plan, tier) = key;
             var observations = groups[key];
             var first = observations[0];
-            var name = first.Kind == QuotaWindowKind.ModelWeek ? first.Name : null;
+            var name = SpendLedger.ModelFilter(first.Kind, first.Name);
             var vendorPlan = plan is null ? null : EstimateNames.Vendor(first.Source) + "/" + plan;
             var cls = CapClass.Of(account, vendorPlan, tier, window);
             foreach (var instance in WindowInstance.Group(observations))
             {
-                var bounds = InstanceSegments.Bounds(InstanceSegments.Of(instance, Model.Ledger, account, name, NowMs), instance.R);
+                var bounds = InstanceSegments.Bounds(InstanceSegments.Of(instance, LedgerFor(first.Kind), account, name, NowMs), instance.R);
                 instances.Add(new EvaluatedInstance(account, window, plan, tier, cls, instance, bounds, name, NowMs >= instance.R));
             }
         }

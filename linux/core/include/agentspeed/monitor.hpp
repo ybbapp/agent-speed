@@ -16,6 +16,7 @@
 #include "agentspeed/host_subset.hpp"
 #include "agentspeed/locations.hpp"
 #include "agentspeed/actions.hpp"
+#include "agentspeed/minimax_source.hpp"
 #include "agentspeed/mode_context.hpp"
 #include "agentspeed/openbitfun_source.hpp"
 #include "agentspeed/qoder_source.hpp"
@@ -134,6 +135,8 @@ public:
     // The same over (host, source) cells (DESIGN 13): a subset with hosts counts only those hosts' agents and responses.
     void setScoreSubsets(std::vector<hosts::Subset> sets) { scoreSets_ = std::move(sets); }
     void setPeakSubsets(std::vector<hosts::Subset> sets) { peakSets_ = std::move(sets); }
+    // The boards' sets whose resting rows (DESIGN 2c) every snapshot computes while none of their agents is listed.
+    void setRestingSubsets(std::vector<hosts::Subset> sets) { restingSets_ = std::move(sets); }
 
     // REMOTE 7: applies the remote feed's changes (the hosts' agents, parents, responses, tools, statuses and source
     // reports) between local reads. True when anything changed.
@@ -247,6 +250,12 @@ private:
     bool refreshOpenBitFun(bool discover, std::int64_t nowMs, std::int64_t todayStartMs);
     bool applyOpenBitFun(const openbitfun::Update& update);
     std::pair<std::string, bool> openBitFunStatus() const;
+    // MiniMax Code (monitor_minimax.cpp).
+    void initMiniMax();
+    void seedMiniMax(std::int64_t todayStartMs);
+    bool refreshMiniMax(bool discover, std::int64_t todayStartMs);
+    bool applyMiniMax(const minimax::Update& update, bool seeded);
+    std::pair<std::string, bool> miniMaxStatus() const;
     void upsert(const ParsedResponse& response, bool completion, bool seeded);
     std::pair<std::string, bool> sourceStatus(SourceKind kind) const;
 
@@ -279,6 +288,8 @@ private:
     std::unique_ptr<qoder::Source> qoder_;
     std::map<std::string, qoder::Agent> qoderPushed_;
     std::unique_ptr<openbitfun::Source> openBitFun_;
+    std::unique_ptr<minimax::Source> miniMax_;
+    std::map<std::string, minimax::Agent> miniMaxPushed_;
     std::shared_ptr<const TimeZone> zone_;
     std::map<std::string, std::uint64_t> openClawPushed_, hermesPushed_;
     std::map<std::string, std::unique_ptr<work::ActionReader>> windowActions_;
@@ -287,6 +298,7 @@ private:
     std::map<std::pair<SourceKind, std::string>, double> perfBaselines_;
     std::vector<hosts::Subset> scoreSets_{hosts::Subset{}};
     std::vector<hosts::Subset> peakSets_;
+    std::vector<hosts::Subset> restingSets_;
     // DESIGN 13 (monitor_hosts.cpp): the source rows' remote parts, the hosts and their cells.
     void addRemoteSources(Snapshot& snap) const;
     void addHosts(Snapshot& snap, const std::vector<engine::Response>& responses, const std::vector<engine::Agent>& agents,
@@ -304,8 +316,9 @@ private:
     std::unique_ptr<work::ActionReader> makeActions(const std::string& id, SourceKind source);
     void scoreAgents(Snapshot& snap, const std::vector<engine::Response>& recent, const std::vector<engine::Agent>& agents,
                      std::int64_t nowMs);
+    void addRestingRows(Snapshot& snap, const std::vector<engine::Response>& recent, std::int64_t nowMs, std::int64_t todayStartMs);
     bool openCodeSeeded_ = false, zcodeSeeded_ = false, openClawSeeded_ = false, hermesSeeded_ = false, devinSeeded_ = false,
-         qoderSeeded_ = false, openBitFunSeeded_ = false;
+         qoderSeeded_ = false, openBitFunSeeded_ = false, miniMaxSeeded_ = false;
     const std::int64_t epoch_;
     std::shared_ptr<const report::Counters> reportCounters_ = std::make_shared<report::Counters>();
     std::uint64_t reportCountersVersion_ = 0;

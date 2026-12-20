@@ -4,7 +4,7 @@
 
 # Agent Speed
 
-**看见你的 AI agent 全速奔跑。** 为 Codex、Claude Code、Claude Desktop、DSH（DeepSeek Harness）、OpenCode、Gemini CLI、omp、Antigravity、WorkBuddy、WorkBuddy AI、ZCode、Kimi Code CLI 与 Grok Build 打造的原生实时 token 速度仪表——空闲时安静，冲到红线时全面燃烧。
+**看见你的 AI agent 全速奔跑。** 为 Codex、Claude Code、Claude Desktop、DSH（DeepSeek Harness）、OpenCode、Gemini CLI、omp、Antigravity、WorkBuddy、WorkBuddy AI、ZCode、Kimi Code CLI、Grok Build 与 MiniMax Code 打造的原生实时 token 速度仪表——空闲时安静，冲到红线时全面燃烧。
 
 [English](README.md) · [繁體中文](README.zh-TW.md) · [简体中文](README.zh-CN.md) · [日本語](README.ja.md)
 
@@ -66,6 +66,7 @@ curl -fsSL https://raw.githubusercontent.com/zoefix/agent-speed/main/install.sh 
 - **系统使用率**——整台电脑的 CPU 与内存使用率：面板以两栏显示百分比和最近一分钟的走势，菜单栏／任务栏也能在网络速度旁显示（Linux 仅在面板）。只在画面显示时才读取。
 - **称号主题**——九套速度称号：「交通工具」「动物」「蒲福风级」「宇宙」「修真境界」「武学境界」「魔法位阶」「游戏段位」「工程师生涯」，也能自定义最多 8 组。选择交通工具以外的主题时，面板圆圈会显示发光的称号徽章。
 - **用量历史**——从最早的记录开始，每天的输出与输入 token、请求数、平均速度与峰值、费用与网络流量，可按来源，以今天、昨天或任意日期区间绘成图表，并查看各模型的速度、导出 CSV。只保存每日汇总，即使工具删除了旧记录，历史也不会消失。
+- **分享战绩**——一键将日报、周报、月报、年报或生涯记录生成 1080×1350 图片（也能往前翻看过往区间），附上可点「换个称号」重抽的 MVP 称号与座右铭，以及费用最高模型厂商的 AI 娘原图立绘。可取消勾选「显示费用」，通过「复制图片」、「保存…」为 PNG 或「分享…」（macOS 和 Windows 系统分享菜单）导出；全程本地计算与绘制，不含项目名称或对话内容。
 - **远程主机（可选）**——在本机同时看见通过 SSH 在远程 Linux 服务器上工作的 agent：沿用你自己的 SSH 配置与密钥，自动在远程放置一个只读的小程序，只传回 token 数、时间和模型，从不传送对话内容；Windows 上的 WSL 发行版也可以添加；悬浮窗、看板、面板和用量历史都能按主机分开看或合并看。
 - **局域网（可选）**——把实时速度显示在自制的桌面屏幕、智能家居或脚本上：局域网设备带上访问码，就能通过 HTTP、WebSocket 或 TCP 读取；也可以让应用通过 UDP（含广播）或 HTTP POST 主动发送到你添加的设备。只有速度数字，只在局域网内；详见[开发者文档](spec/LAN.md)。
 - **实时上报（可选）**——默认关闭；想参与的话，可以用你取的用户名，把实时数字分享给你选择的 API，例如 [Codex Radar](https://codexradar.com/) 的速蹬天梯。从不发送对话内容、文件或项目名称，详见[隐私](#隐私)。
@@ -114,9 +115,12 @@ Agent Speed 只读取 agent 本来就写在你电脑上的记录：
 | CodeBuddy Code（`codebuddy`、`cbc`） | `~/.codebuddy/projects`（或 `$CODEBUDDY_CONFIG_DIR/projects`） |
 | OpenBitFun（桌面版与 `openbitfun`） | 应用数据文件夹里的账本 `openbitfun/data/token_usage/records`（macOS `~/Library/Application Support`、Windows `%APPDATA%`、Linux `~/.config`；或 `$OPENBITFUN_USER_ROOT`），以及 `~/.openbitfun`（或 `$OPENBITFUN_HOME`） |
 | Command Code（`cmd`、`cmdc`；CLI 与 VS Code 扩展） | `~/.commandcode/projects`（设置了 `HOME` 时为 `$HOME/.commandcode/projects`，Windows 也一样） |
-| 千问 Go!（Windows 桌面版，本地任务） | `%LOCALAPPDATA%\Qianwen\User Data\qwen-agent`，也可选择单个账号的 `projects` 目录 |
+| 千问 Go!（桌面版的本地任务，Windows 与 macOS） | 应用数据目录中的 `qwen-agent`（Windows `%LOCALAPPDATA%\Qianwen\User Data`，macOS `~/Library/Application Support/Qianwen`），也可选择单个账号的 `projects` 目录 |
+| MiniMax Code（`mcode` 命令行与桌面版的本地模式） | `~/.minimax/v2/sqlite/runtime-state.sqlite`（Windows 为 `%USERPROFILE%\.minimax`；或 `$MINIMAX_DATA_DIR`、`$MAVIS_DATA_DIR`），以及每个配置文件夹 `~/.minimax-<配置>` |
 
-千问 Go! 每次模型调用结束时写入用量。生成时沿用近期速度估算，工具并行执行时等最后一个结果返回再计时。积分、5 小时和 7 天额度取自千问桌面版最近一次缓存，和会话目录分开。打开千问 Go! 的额度面板可刷新缓存，在 Agent Speed 的「设置 → 数据来源」中可以单独关闭读取。云端任务和普通聊天不计入。
+**OpenAI Skydive（Windows）** 在「来源 → Codex」下显示今日指令数和最近 5 秒的平均速度。点击 Skydive 可切换指令、活跃时长和费用图表。点一天的柱子可按小时或分钟查看、排序和导出 CSV。本机明细到期后保留每日汇总。按[本地记录](spec/METRICS.md#13-skydive-commands-windows)估算的费用计入 Codex 的今日费用、用量历史和本机周额度估算。任务栏、悬浮球、看板和分享卡的费用也包括这部分用量。可在「设置 → 数据来源 → Codex · Skydive」调整速度档位和积分单价。静默监听可能没有记录，实际扣费以账单为准。
+
+千问 Go! 每次模型调用结束时写入用量。生成时沿用近期速度估算，工具并行执行时等最后一个结果返回再计时。积分、5 小时和 7 天额度取自千问桌面版最近一次缓存，和会话目录分开。打开千问 Go! 的额度面板可刷新缓存，在 Agent Speed 的「设置 → 数据来源」中可以单独关闭读取。云端任务和普通聊天不计入。千问没有 Linux 版，因此 Linux 版没有千问 Go! 来源。
 
 「思考速度」优先使用单独记录的推理 token 数。缺少计数时，按同一次调用中推理、回复和工具调用的加权长度占比估算，显示 `≈`。推理 token 已包含在总输出中。性能卡取近 30 分钟内最新的 20 次有效响应，至少 3 次有推理记录才显示数值。
 
@@ -126,7 +130,7 @@ Grok Build 提供每回合、每模型的原生批次记录：Token、API 耗时
 
 完整且可测试的规格见 [`spec/METRICS.md`](spec/METRICS.md)。三个平台的程序都以同一份测试数据，以及一份独立的[参考实现](spec/tools/reference.py)交叉验证。
 
-Claude Desktop 普通聊天对话不会保存在本机，因此无法统计；WorkBuddy 在云端运行的对话也不计入。
+Claude Desktop 普通聊天对话不会保存在本机，因此无法统计；WorkBuddy 在云端运行的对话，以及 MiniMax Code 桌面版的云端任务与网页版也不计入。
 
 Qoder CLI 与 Qoder 桌面 App 使用 Qoder 自家的模型时，Qoder 不会把 token 用量存到本机（记录里的数字都是 0），只能看到会话和状态。以 `QODER_EXPOSE_TOKEN_USAGE=1`（国内版 `QODERCN_EXPOSE_TOKEN_USAGE=1`）启动 `qodercli` 就会有 token 和速度；桌面 App 要把这个环境变量设给 App 本身再重新打开：Mac 在终端执行 `launchctl setenv QODER_EXPOSE_TOKEN_USAGE 1`（注销或重启后要再执行一次），Windows 新建同名的用户环境变量。
 

@@ -212,6 +212,9 @@ enum TranscriptLocations {
         return base.appendingPathComponent(".commandcode/projects", isDirectory: true)
     }
 
+    /// Qianwen Go's data root (METRICS 4.23): `~/Library/Application Support/Qianwen/qwen-agent`.
+    static var defaultQianwenGoRoot: URL { QianwenGoPaths.automaticRoot(home: home) }
+
     /// The data folder whose `projects` folder is `root`: a WorkBuddy source is detected when it exists.
     static func workbuddyDataFolder(ofRoot root: String) -> String {
         (TranscriptDiscovery.normalizedRoot(root) as NSString).deletingLastPathComponent
@@ -259,6 +262,11 @@ enum TranscriptLocations {
         OpenBitFunPaths.automaticRoots(environment: ProcessInfo.processInfo.environment, home: home.path)
     }
 
+    /// MiniMax Code's automatic roots (METRICS 2, 4.24): the runtime's data folder, then every profile folder.
+    static var defaultMinimaxRoots: [MinimaxRoot] {
+        MinimaxPaths.automaticRoots(environment: ProcessInfo.processInfo.environment, home: home.path)
+    }
+
     /// Qoder CLI's automatic roots (METRICS 2, 4.19): the `projects` folder of each edition's config folder.
     static var defaultQoderCliRoots: [URL] {
         QoderPaths.cliRoots(environment: ProcessInfo.processInfo.environment, home: home.path)
@@ -288,6 +296,7 @@ enum TranscriptLocations {
         case .qoderCli: defaultQoderCliRoots
         case .codebuddyCode: [defaultCodebuddyCodeConfigFolder.appendingPathComponent("projects", isDirectory: true)]
         case .commandCode: [defaultCommandCodeRoot]
+        case .qianwenGo: [defaultQianwenGoRoot]
         }
     }
 

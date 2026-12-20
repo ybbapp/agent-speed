@@ -24,7 +24,7 @@ std::int64_t minutesOf(const Window& w) { return w.minutes.value_or(defaultMinut
 
 int sourceRank(const std::string& source) {
     const auto kind = sourceFromId(source);
-    return kind ? static_cast<int>(*kind) : static_cast<int>(SourceKind::CommandCode) + 1;
+    return kind ? static_cast<int>(*kind) : static_cast<int>(SourceKind::MiniMaxCode) + 1;
 }
 
 using WindowRank = std::tuple<int, int, std::int64_t, int>;
@@ -335,7 +335,7 @@ void Engine::instancesAt() {
     }
     for (auto& [key, os] : groups) {
         const auto& [account, window, plan, tier] = key;
-        const auto name = os.front().kind == "modelWeek" ? os.front().name : std::nullopt;
+        const auto name = modelFilter(os.front().kind, os.front().name);
         const auto vendorPlan = plan ? std::optional<std::string>(vendorOf(os.front().source) + "/" + *plan) : std::nullopt;
         const auto cls = CapClass::of(account, vendorPlan, tier, window);
         for (auto& inst : estimate::instances(std::move(os))) {
