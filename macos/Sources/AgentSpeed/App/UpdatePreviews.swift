@@ -21,9 +21,9 @@ enum UpdatePreviews {
 
         > Checksums protect against corrupted downloads.
 
-        **Full Changelog**: [v1.1.0...v1.2.0](https://github.com/zoefix/agent-speed/compare/v1.1.0...v1.2.0)
+        **Full Changelog**: [v1.1.0...v1.2.0](https://github.com/\(UpdateConfiguration.repository)/compare/v1.1.0...v1.2.0)
         """,
-        pageURL: URL(string: "https://github.com/zoefix/agent-speed/releases/tag/v1.2.0"),
+        pageURL: URL(string: "https://github.com/\(UpdateConfiguration.repository)/releases/tag/v1.2.0"),
         publishedAt: Date(timeIntervalSince1970: 1_792_540_800)
     )
 

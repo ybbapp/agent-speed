@@ -5,6 +5,14 @@ import Foundation
 struct ReleaseFeedClient: Sendable {
     let configuration: UpdateConfiguration
 
+    static func failure(for error: HTTPTransferError) -> UpdateFailure {
+        switch error {
+        case .status(403), .status(429): .rateLimited
+        case .tooLarge: .unreadableFeed
+        case .status, .disallowedURL, .sizeMismatch, .write: .network
+        }
+    }
+
     /// Throws `ReleaseFeedError.notPublished` / `.unsupportedTag` for releases that are never offered, and
     /// `UpdateFailure` for everything else.
     @concurrent
@@ -14,11 +22,7 @@ struct ReleaseFeedClient: Sendable {
         do {
             data = try await http.data(for: http.feedRequest(), limit: Int64(ReleaseFeed.maxBytes))
         } catch let error as HTTPTransferError {
-            switch error {
-            case .status(403), .status(429): throw UpdateFailure.rateLimited
-            case .tooLarge: throw UpdateFailure.unreadableFeed
-            case .status, .disallowedURL, .sizeMismatch, .write: throw UpdateFailure.network
-            }
+            throw Self.failure(for: error)
         } catch is CancellationError {
             throw CancellationError()
         } catch {

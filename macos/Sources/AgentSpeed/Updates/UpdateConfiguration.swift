@@ -9,8 +9,9 @@ struct UpdateConfiguration: Sendable {
     static let assetName = "AgentSpeed-macOS.zip"
     static let checksumAssetName = "SHA256SUMS.txt"
     static let maxAssetSize: Int64 = 300 << 20
-    static let releaseFeedURL = URL(string: "https://api.github.com/repos/zoefix/agent-speed/releases/latest")!
-    static let releasesPageURL = URL(string: "https://github.com/zoefix/agent-speed/releases/latest")!
+    static let repository = "ybbapp/agent-speed"
+    static let releaseFeedURL = URL(string: "https://api.github.com/repos/\(repository)/releases/latest")!
+    static let releasesPageURL = URL(string: "https://github.com/\(repository)/releases/latest")!
     /// Development hook: a feed URL that replaces the GitHub API and lifts the host allow-list. Only the local
     /// user can set it, by launching the executable with this variable.
     static let feedOverrideVariable = "AGENT_SPEED_UPDATE_FEED"
@@ -35,12 +36,13 @@ struct UpdateConfiguration: Sendable {
             }
             UpdateLog.logger.error("Ignoring \(feedOverrideVariable, privacy: .public): not an http(s) URL")
         }
-        return UpdateConfiguration(feedURL: releaseFeedURL, policy: .standard, currentVersion: version)
+        let policy = UpdateURLPolicy(allowsAnyHost: false, releaseRepository: repository)
+        return UpdateConfiguration(feedURL: releaseFeedURL, policy: policy, currentVersion: version)
     }
 
     /// The release page to open for "View on GitHub", never a URL outside the policy.
     func pageURL(for release: Release?) -> URL {
-        if let url = release?.pageURL, policy.permits(url) { return url }
+        if let url = release?.pageURL, policy.permitsReleaseLink(url) { return url }
         return Self.releasesPageURL
     }
 }

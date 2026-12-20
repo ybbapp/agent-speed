@@ -16,8 +16,16 @@ public struct UpdateURLPolicy: Sendable, Equatable {
 
     public let allowsAnyHost: Bool
 
-    public init(allowsAnyHost: Bool) {
+    private let releaseRepository: String?
+
+    public init(allowsAnyHost: Bool, releaseRepository: String? = nil) {
         self.allowsAnyHost = allowsAnyHost
+        self.releaseRepository = releaseRepository
+    }
+
+    /// Links in the release metadata must originate from the repository. Only redirects may use GitHub's CDN.
+    public func permitsReleaseLink(_ url: URL) -> Bool {
+        permits(url) && (releaseRepository == nil || url.host()?.lowercased() == "github.com")
     }
 
     public func permits(_ url: URL?) -> Bool {
@@ -29,6 +37,13 @@ public struct UpdateURLPolicy: Sendable, Equatable {
             return false
         }
         if let port = url.port, port != 443 { return false }
-        return Self.allowedHosts.contains(host)
+        guard Self.allowedHosts.contains(host) else { return false }
+        guard let releaseRepository else { return true }
+        let path = url.standardized.path(percentEncoded: true)
+        switch host {
+        case "api.github.com": return path == "/repos/\(releaseRepository)/releases/latest"
+        case "github.com": return path.hasPrefix("/\(releaseRepository)/releases/")
+        default: return true
+        }
     }
 }

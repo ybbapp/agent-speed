@@ -56,8 +56,8 @@ struct UpdateInstaller: Sendable {
               let sums = release.asset(named: UpdateConfiguration.checksumAssetName),
               (1...UpdateConfiguration.maxAssetSize).contains(archive.size),
               (1...Int64(ChecksumList.maxBytes)).contains(sums.size),
-              configuration.policy.permits(archive.downloadURL),
-              configuration.policy.permits(sums.downloadURL) else {
+              configuration.policy.permitsReleaseLink(archive.downloadURL),
+              configuration.policy.permitsReleaseLink(sums.downloadURL) else {
             throw UpdateFailure.invalidPackage
         }
         return (archive, sums)
