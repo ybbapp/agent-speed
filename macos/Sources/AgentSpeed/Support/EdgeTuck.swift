@@ -5,6 +5,7 @@ import AppKit
 @MainActor
 final class EdgeTuck {
     var onChange: ((Bool) -> Void)?
+    var containsContent: ((CGPoint) -> Bool)?
     private(set) var isFolded = false
     private(set) var handle: OrbPanel?
     private let tracker = OrbWindowPointerTracker()
@@ -69,7 +70,7 @@ final class EdgeTuck {
             tab.ignoresMouseEvents = true
             tracker.onMove = { [weak self] point, plain in
                 guard let self, plain else { return }
-                self.pointer(at: point, overContent: self.overContent)
+                self.pointer(at: point, overContent: !self.isFolded && (self.containsContent?(point) ?? self.overContent))
             }
             wake = NSWorkspace.shared.notificationCenter.addObserver(
                 forName: NSWorkspace.didWakeNotification, object: nil, queue: .main
@@ -77,7 +78,8 @@ final class EdgeTuck {
                 MainActor.assumeIsolated {
                     guard let self, !self.bridge.isNull else { return }
                     self.cancelDelay()
-                    self.pointer(at: NSEvent.mouseLocation, overContent: false)
+                    let point = NSEvent.mouseLocation
+                    self.pointer(at: point, overContent: !self.isFolded && (self.containsContent?(point) ?? self.overContent))
                 }
             }
         }
@@ -135,6 +137,7 @@ final class EdgeTuck {
             handle?.orderOut(nil)
         }
         onChange?(value)
+        if !value { update() }
     }
 
     func close() {
@@ -146,6 +149,7 @@ final class EdgeTuck {
         handle?.close()
         handle = nil
         onChange = nil
+        containsContent = nil
     }
 }
 
