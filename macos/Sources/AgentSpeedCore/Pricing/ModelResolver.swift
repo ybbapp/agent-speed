@@ -46,6 +46,7 @@ public struct ModelResolver: Sendable {
     private let unknownExact: [String: String]
     private let unknownPrefixes: [(Key, String)]
     private let cache = ResolutionCache()
+    private let billingCache = ResolutionCache()
 
     init(normalize: PriceNormalization, models: [PriceModel], unknown: [UnknownModelRule]) {
         self.normalize = normalize
@@ -84,10 +85,12 @@ public struct ModelResolver: Sendable {
         }
     }
 
-    /// Why a response with these facts has no price (METRICS 9.10), or nil when it is priced or free: `Index.diagnose`
-    /// of `spec/tools/prices.py`.
+    /// Diagnose the same result used for billing, including local suffix matches.
     public func diagnose(model: String?, provider: String?, fast: Bool) -> UnpricedDiagnosis? {
-        let result = outcome(model: model, provider: provider)
+        diagnosis(for: billingOutcome(model: model, provider: provider), model: model, fast: fast)
+    }
+
+    func diagnosis(for result: Outcome, model: String?, fast: Bool) -> UnpricedDiagnosis? {
         switch (result.resolution, result.cause) {
         case (.free, _):
             return nil
@@ -113,12 +116,63 @@ public struct ModelResolver: Sendable {
         return String(String.UnicodeScalarView(key))
     }
 
-    private func outcome(model: String?, provider: String?) -> Outcome {
+    func outcome(model: String?, provider: String?) -> Outcome {
         let cacheKey = (provider.map { "1" + $0 } ?? "0") + "\u{0}" + (model.map { "1" + $0 } ?? "0")
         if let hit = cache.value(for: cacheKey) { return hit }
         let result = computeResolution(model: model, provider: provider)
         cache.store(result, for: cacheKey)
         return result
+    }
+
+    /// Billing only. Table validation, character names and report IDs keep the strict resolver.
+    func billingOutcome(model: String?, provider: String?) -> Outcome {
+        let strict = outcome(model: model, provider: provider)
+        guard strict.cause == .notInTable, let model else { return strict }
+        // Provider-specific free/cloud handling already ran. Never reclassify a shortened ID as local.
+        if let hit = billingCache.value(for: model) { return hit }
+        let result = suffixMatch(model) ?? strict
+        billingCache.store(result, for: model)
+        return result
+    }
+
+    // Only peel recognized trailing qualifiers. A product word (mini, lite, pro, etc.) stops the search.
+    private static let qualifier = try! NSRegularExpression(pattern:
+        #"-(?:[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{8}|[0-9]{4}|"# +
+        #"thinking|reasoning|minimal|low|medium|high|xhigh|none|off|latest|preview|stable|sg|cn|us|eu|jp|apac|global|"# +
+        #"[a-z]{2}-(?:east|west|north|south|southeast|northeast|central)-[0-9]+)$"#)
+    private static let deepSeek = try! NSRegularExpression(pattern: #"^deepseek-v[0-9]+(?:[.-][0-9]+)*-(flash|pro)$"#)
+
+    private func suffixMatch(_ model: String) -> Outcome? {
+        // Resume after route/cloud normalization but before the table removes speed modifiers.
+        guard var key = candidates(model).first(where: { $0.step == "rewrite" })?.key, key.utf8.count <= 512 else { return nil }
+        var mode = SpeedMode.standard
+        let modifiers = (normalize.modifierSuffixes.first { key.hasPrefix($0.prefix) }?.suffixes ?? []) + normalize.variantSuffixes
+        for _ in 0..<12 {
+            if let hit = lookup(key, mode: mode) { return hit }
+            if normalize.dotHyphenPrefixes.contains(where: { key.hasPrefix($0) }), key.contains("."),
+               let hit = lookup(key.replacingOccurrences(of: ".", with: "-"), mode: mode) { return hit }
+            let range = NSRange(key.startIndex..., in: key)
+            if Self.deepSeek.firstMatch(in: key, range: range) != nil {
+                return lookup(key.hasSuffix("-flash") ? "deepseek-flash" : "deepseek-v4-pro", mode: mode)
+            }
+            if key == "gemini-4-helium" { return lookup("gemini-helium", mode: mode) }
+            if ["gemini-4-neon-h", "gemini-4-neon-b", "gemini-4-helium-h", "gemini-4-helium-b"].contains(key) {
+                key.removeLast(2)
+            } else if let suffix = normalize.fastSuffixes.first(where: { key.hasSuffix($0) }), mode == .standard {
+                mode = .fast
+                key.removeLast(suffix.count)
+            } else if let suffix = normalize.ultrafastSuffixes.first(where: { key.hasSuffix($0) }), mode == .standard {
+                mode = .ultrafast
+                key.removeLast(suffix.count)
+            } else if let suffix = modifiers.first(where: { key.hasSuffix($0) }) {
+                key.removeLast(suffix.count)
+            } else if let match = Self.qualifier.firstMatch(in: key, range: range) {
+                key.removeLast(match.range.length) // ASCII suffix
+            } else {
+                return nil
+            }
+        }
+        return nil
     }
 
     /// Step 1 of METRICS 9.2: a local runtime's provider with a model that does not run in its cloud.

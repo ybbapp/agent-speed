@@ -156,8 +156,22 @@ public final class PriceBook: Sendable {
     public func cost(model: String?, provider: String?, usage: TokenUsage, endMs: Int64?, fast: Bool, day: String) -> Int64? {
         let version = version(forDay: day)
         let (bound, current) = state.withLock { ($0.tables[version]!, $0.tables[$0.current]!) }
-        if let cost = bound.cost(model: model, provider: provider, usage: usage, endMs: endMs, fast: fast) { return cost }
-        guard version != current.version else { return nil }
+        if version == current.version {
+            return bound.cost(model: model, provider: provider, usage: usage, endMs: endMs, fast: fast)
+        }
+        // A newly published exact price wins over a guessed historical alias. If both tables lack
+        // the ID, prefer the bound table's period and rates for the inferred base model.
+        let original = bound.resolver.outcome(model: model, provider: provider)
+        if let cost = bound.cost(original.resolution, usage: usage, endMs: endMs, fast: fast) { return cost }
+        let latest = current.resolver.outcome(model: model, provider: provider)
+        if latest.cause != .notInTable {
+            return current.cost(latest.resolution, usage: usage, endMs: endMs, fast: fast)
+        }
+        guard original.cause == .notInTable else { return nil }
+        let inferred = bound.resolver.billingOutcome(model: model, provider: provider)
+        if inferred.cause != .notInTable {
+            return bound.cost(inferred.resolution, usage: usage, endMs: endMs, fast: fast)
+        }
         return current.cost(model: model, provider: provider, usage: usage, endMs: endMs, fast: fast)
     }
 

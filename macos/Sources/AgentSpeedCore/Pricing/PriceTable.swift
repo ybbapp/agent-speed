@@ -220,7 +220,11 @@ public struct PriceTable: Sendable {
 
     /// Integer micro-USD of one response, or nil when its price is unknown (METRICS 9.3). Free models cost 0.
     public func cost(model: String?, provider: String?, usage: TokenUsage, endMs: Int64?, fast: Bool) -> Int64? {
-        switch resolver.resolve(model: model, provider: provider) {
+        cost(resolver.billingOutcome(model: model, provider: provider).resolution, usage: usage, endMs: endMs, fast: fast)
+    }
+
+    func cost(_ resolution: ModelResolution, usage: TokenUsage, endMs: Int64?, fast: Bool) -> Int64? {
+        switch resolution {
         case .free:
             return 0
         case .unknown:

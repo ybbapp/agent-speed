@@ -79,6 +79,41 @@ struct HistoryCostTests {
         #expect(settled.filesAnalyzed == 0)
     }
 
+    @Test func explicitLatePricePrecedesInferenceButInferredPricesKeepHistoricalRates() throws {
+        let old = try Self.tables().v1
+        let book = PriceBook(tables: [old, PriceBook.bundled], bindings: ["2026-10-20": old.version])
+        func cost(_ id: String) -> Int64? {
+            book.cost(model: id, provider: nil, usage: TokenUsage(input: 1000, output: 100),
+                      endMs: nil, fast: false, day: "2026-10-20")
+        }
+        #expect(cost("gpt-5.5") == 2250)
+        #expect(cost("gpt-5.5-1214") == 2250)
+        #expect(cost("gpt-5.5-2026-04-23") == 8000)
+        #expect(cost("gemini-4-neon-h") == 4500)
+    }
+
+    @Test func billingUpgradeRevisitsOnlyUnpricedFilesOnceWithoutChangingTheTable() throws {
+        let scratch = try Scratch()
+        let table = PriceBook.bundled
+        try scratch.directory.write("claude/p/a.jsonl", Self.claude([
+            ("a", "gemini-4-neon-h", 100), ("b", "gemini-4-helium", 100), ("c", "private-model", 100),
+        ]))
+        try scratch.directory.write("claude/p/b.jsonl", Self.claude([("d", "gemini-4-neon", 100)]))
+        _ = try scratch.run([table])
+        // Recreate the old cache marker and totals without changing either source file or the stored table.
+        let db = try HistoryDatabase(path: scratch.storePath)
+        try db.setMeta(HistoryAnalyzer.priceVersionKey, table.identity)
+        try db.connection.execute("UPDATE contributions SET cost_micro_usd = 0, unpriced_requests = 3 WHERE requests = 3")
+        let (upgrade, days, book) = try scratch.run([table])
+        #expect(upgrade.filesAnalyzed == 1)
+        #expect(book.boundVersion(forDay: "2026-10-20") == table.version)
+        #expect(days.first?.cost == CostTally(costMicroUsd: 41250, unpricedRequests: 1))
+        #expect(days.first?.totals.requests == 4)
+        let (next, unchanged, _) = try scratch.run([table])
+        #expect(next.filesAnalyzed == 0)
+        #expect(unchanged == days)
+    }
+
     @Test func theSameVersionInAHigherSchemaReanalysesUnpricedFiles() throws {
         let scratch = try Scratch()
         try scratch.directory.write("claude/p/a.jsonl", Self.claude([("r1", "gpt-6.1-sol-ultrafast", 500)]))

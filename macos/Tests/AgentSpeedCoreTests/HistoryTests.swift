@@ -96,7 +96,23 @@ struct HistoryTests {
             configuration: Self.configuration(fixtures: copy), timeZone: Self.utc, pricing: try Self.fixturePricing()
         )
         #expect(report.days.count == expected.count)
-        for (day, want) in zip(report.days, expected) {
+        for (day, shared) in zip(report.days, expected) {
+            var want = shared
+            // The cross-platform fixture uses strict lookup. macOS additionally prices these Flash deployments
+            // at the fixture's v2 rates, with their original model IDs still present in history.
+            let flashCosts = ["deepseek-v4.1-flash-sg": 1544, "deepseek/deepseek-v4-flash": 6205]
+            var models = try #require(shared["models"] as? [String: [String: Any]])
+            var unpriced = try #require(shared["unpriced"] as? [[String: Any]])
+            for (id, cost) in flashCosts where models[id] != nil {
+                let requests = try #require(models[id]?["unpricedRequests"] as? Int)
+                models[id]?["costMicroUsd"] = cost
+                models[id]?["unpricedRequests"] = 0
+                unpriced.removeAll { $0.string("model") == id }
+                want["costMicroUsd"] = try #require(want["costMicroUsd"] as? Int) + cost
+                want["unpricedRequests"] = try #require(want["unpricedRequests"] as? Int) - requests
+            }
+            want["models"] = models
+            want["unpriced"] = unpriced
             let got = Self.json(day) as NSDictionary
             #expect(got.isEqual(to: want), "\(day.day) \(day.source.rawValue): \(got) != \(want)")
         }

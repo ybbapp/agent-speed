@@ -33,7 +33,8 @@ struct PricingAliasRegressionTests {
         ]
         for (instant, expected) in cases {
             let end = try #require(UTCDay.instantMs(instant))
-            for model in [Self.datedFlash, "deepseek-v4.1-flash"] {
+            for model in [Self.datedFlash, "deepseek-v4.1-flash", "deepseek-v4.1-flash-1214", "deepseek-flash-1210",
+                          "deepseek-v4.1-flash-1018", "deepseek/deepseek-v4.2-flash-sg-1214-volc"] {
                 #expect(table.cost(model: model, provider: "deepseek", usage: Self.usage, endMs: end, fast: false) == expected,
                         "\(model) at \(instant)")
             }
@@ -42,9 +43,49 @@ struct PricingAliasRegressionTests {
 
     @Test func unrelatedSuffixesAndPrivateModelsRemainUnpriced() {
         let table = PriceBook.bundled
-        for model in ["deepseek-v4.1-flash-1018", "deepseek-unrecognized-model", "Gemini private router", "codex-internal"] {
+        for model in ["deepseek-v4.1-flash-lite-1214", "deepseek-v4-flash-pro", "deepseek-v4.2-pro-mini-sg",
+                      "deepseek-unrecognized-model", "Gemini private router", "codex-internal", "gemini-4-neon-lite-h",
+                      "gpt-5.5-mini-20261214", "gpt-5.5-h", "gpt-5.5-highspeed-1214"] {
             #expect(table.reportModelId(model: model, provider: nil) == "unknown")
             #expect(table.cost(model: model, provider: nil, usage: Self.usage, endMs: Self.endMs, fast: false) == nil)
+            #expect(table.resolver.diagnose(model: model, provider: nil, fast: false)?.reason == .notInTable)
+        }
+    }
+
+    @Test func billingPreservesExplicitRulesAndSpeedModes() {
+        let table = PriceBook.bundled
+        func cost(_ id: String, fast: Bool = false) -> Int64? {
+            table.cost(model: id, provider: nil, usage: Self.usage, endMs: Self.endMs, fast: fast)
+        }
+        for id in ["deepseek-v4-pro-0813", "deepseek-v4.1-pro-0813-sg", "deepseek-v5-pro-taiji-20261214"] {
+            #expect(cost(id) == cost("deepseek-v4-pro"))
+            #expect(cost(id) != cost("deepseek-flash"))
+        }
+        for id in ["deepseek-pro", "deepseek-pro-1214", "gemini-3.1-flash-b", "neko-model-gpt-5.5-high"] {
+            #expect(cost(id) == nil)
+            #expect(table.resolver.diagnose(model: id, provider: nil, fast: false)?.reason == .unpriceable)
+        }
+        #expect(cost("deepseek-flash-1214:free") == 0)
+        #expect(table.cost(model: "deepseek-flash-1214", provider: "ollama", usage: Self.usage, endMs: nil, fast: false) == 0)
+        #expect(cost("gpt-6.2-sol-fast-1214-high") == cost("gpt-6.2-sol-fast"))
+        #expect(cost("gpt-6.2-sol-1214-ultrafast") == cost("gpt-6.2-sol-ultrafast"))
+        for (id, fast) in [("deepseek-flash-1214-fast", false), ("deepseek-flash-1214", true), ("gpt-5.5-ultrafast-1214", false)] {
+            #expect(cost(id, fast: fast) == nil)
+            #expect(table.resolver.diagnose(model: id, provider: nil, fast: fast)?.reason == .noFastPrice)
+        }
+        #expect(cost("gpt-4o-2024-05-13-high-us-east-1") == cost("gpt-4o-2024-05-13"))
+        #expect(cost("gpt-4o-2024-05-13-high-us-east-1") != cost("gpt-4o"))
+        #expect(cost("openai/gpt-4o-mini-2026-12-14-thinking") == cost("gpt-4o-mini"))
+    }
+
+    @Test func billingAliasesLeaveAntigravityIdentityAlone() throws {
+        let table = PriceBook.bundled
+        for (id, expected) in [("gemini-4-neon-h", Int64(1935)), ("gemini-4-neon-b", 1935), ("gemini-4-helium", 968)] {
+            let record = try Self.antigravityResponse(responseModel: id, display: "Gemini 4 Argon")
+            #expect(record.model == id)
+            #expect(table.reportModelId(model: id, provider: record.provider) == "unknown")
+            #expect(table.cost(of: record) == expected)
+            #expect(table.resolver.diagnose(model: id, provider: record.provider, fast: false) == nil)
         }
     }
 
@@ -76,7 +117,9 @@ struct PricingAliasRegressionTests {
 
     @Test func aNewAliasPricesRetainedResponsesAndReportsTheCostOnlyOnce() throws {
         let current = PriceBook.bundled
-        let old = try Self.withoutDatedFlashAlias(current)
+        // Use a non-date alias: missing dates now receive a billing estimate even on the older table.
+        let alias = "deepseek-v4-flash-vision-exp"
+        let old = try Self.withoutFlashAlias(alias, in: current)
         var labeler = DayLabeler(timeZone: .current)
         let day = labeler.label(forMs: Self.endMs)
         let book = PriceBook(tables: [old], bindings: [day: old.version])
@@ -84,7 +127,7 @@ struct PricingAliasRegressionTests {
         let date = Date(timeIntervalSince1970: TimeInterval(Self.endMs) / 1000)
         let today = Int64(Calendar.current.startOfDay(for: date).timeIntervalSince1970 * 1000)
         let records = [
-            Self.record("dated", model: Self.datedFlash),
+            Self.record("alias", model: alias),
             Self.record("known", model: "deepseek-v4.1-flash"),
             Self.record("unknown", model: "deepseek-unrecognized-model"),
         ]
@@ -104,7 +147,7 @@ struct PricingAliasRegressionTests {
         #expect(delta.requests == 0 && delta.output == 0 && delta.input == 0 && delta.cachedInput == 0)
         #expect(engine.advance(nowMs: Self.endMs + 1500, todayStartMs: today, emitsEvents: true).report.counters == after.report.counters)
 
-        let fresh = Self.record("fresh", model: Self.datedFlash)
+        let fresh = Self.record("fresh", model: alias)
         engine.upsert(fresh, project: "synthetic", isCompletion: true, emitsEvents: true, nowMs: Self.endMs + 2000)
         let first = engine.advance(nowMs: Self.endMs + 2000, todayStartMs: today, emitsEvents: true).report.counters
         #expect(first.total.requests == 4)
@@ -140,14 +183,14 @@ struct PricingAliasRegressionTests {
         return try #require(records.first)
     }
 
-    static func withoutDatedFlashAlias(_ table: PriceTable) throws -> PriceTable {
+    static func withoutFlashAlias(_ alias: String, in table: PriceTable) throws -> PriceTable {
         var object = try #require(try JSONSerialization.jsonObject(with: table.data) as? [String: Any])
         var models = try #require(object["models"] as? [[String: Any]])
         let index = try #require(models.firstIndex { $0["id"] as? String == "deepseek-flash" })
-        models[index]["aliases"] = (models[index]["aliases"] as? [String])?.filter { $0 != datedFlash }
+        models[index]["aliases"] = (models[index]["aliases"] as? [String])?.filter { $0 != alias }
         object["models"] = models
         let tests = try #require(object["tests"] as? [[String: Any]])
-        object["tests"] = tests.filter { $0["model"] as? String != datedFlash }
+        object["tests"] = tests.filter { $0["model"] as? String != alias }
         object["version"] = table.version - 1
         return try PriceTable.load(JSONSerialization.data(withJSONObject: object)).get()
     }

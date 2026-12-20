@@ -77,7 +77,14 @@ struct UnpricedCaseTests {
                 expected = UnpricedDiagnosis(reason: try #require(UnpricedReason(rawValue: want.string("reason") ?? "")),
                                              canonical: want.string("canonical"), rule: want.string("rule"))
             }
-            #expect(got == expected, "diagnose[\(index)] \(model ?? "nil")")
+            // Shared fixtures describe strict table resolution. macOS can additionally bill dated deployments.
+            let strict = table.resolver.outcome(model: model, provider: provider)
+            #expect(table.resolver.diagnosis(for: strict, model: model, fast: fast) == expected, "diagnose[\(index)] \(model ?? "nil")")
+            if model == "gpt-5.5-2026-04-23" {
+                #expect(got == nil && priced == 2250)
+            } else {
+                #expect(got == expected)
+            }
         }
     }
 
