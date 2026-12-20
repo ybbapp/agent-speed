@@ -35,14 +35,24 @@ struct OrbEdgeWindowTests {
         point.x = area.minX + window.radius + 12
         try send(.leftMouseDragged)
         #expect(tuck.isBusy && window.interaction.isDragging)
+        // The main actor can resume a sleeping test after the fold timer has already fired.
+        // Measure the transition itself, preserving the window's real callback.
+        let transition = tuck.onChange
+        var firstFold: ContinuousClock.Instant?
+        tuck.onChange = { folded in
+            if folded, firstFold == nil { firstFold = .now }
+            transition?(folded)
+        }
+        let released = ContinuousClock.now
         try send(.leftMouseUp)
         #expect(window.tuckEdge == .left)
         let expanded = window.center
         point.x = area.midX
         try send(.mouseMoved)
-        try await Task.sleep(for: .milliseconds(150))
         #expect(!tuck.isFolded)
         try await OrbHideWhenIdleWindowTests.waitUntil(timeout: 3) { tuck.isFolded && !panel.isVisible }
+        let folded = try #require(firstFold)
+        #expect(released.duration(to: folded) >= .milliseconds(500))
         let handle = try #require(tuck.handle)
         #expect(tuck.isFolded && handle.isVisible && !panel.isVisible)
         #expect(handle.ignoresMouseEvents && panel.ignoresMouseEvents)

@@ -114,6 +114,15 @@ final class BoardWindowController {
         shown = false
         cancelDrag()
         setHovered(false)
+        if tuck.isFolded {
+            // A pending window-server fade can still write zero after a rapid hide/show.
+            // Retarget both animators even if the current alpha still reads as fully visible.
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0
+                panel.animator().alphaValue = windowAlpha
+                effectsPanel.animator().alphaValue = windowAlpha
+            }
+        }
         configureTuck()
         tuck.animate(host: host, center: center, folded: false, duration: 0)
         orderOut()

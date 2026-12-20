@@ -107,7 +107,8 @@ struct BoardEdgeTuckTests {
         #expect(!handle.isVisible && board.panel.isVisible && board.panel.ignoresMouseEvents)
         config.clickThrough = false
         board.apply(config)
-        try await Task.sleep(for: .milliseconds(600))
+        // Interrupt the fold as soon as it starts, before the 180 ms fade has finished.
+        try await OrbHideWhenIdleWindowTests.waitUntil(timeout: 3) { board.tuck.isFolded }
         #expect(handle.isVisible)
         #expect(board.panel.ignoresMouseEvents)
         board.hide()
@@ -115,6 +116,7 @@ struct BoardEdgeTuckTests {
         board.show()
         try await Task.sleep(for: .milliseconds(250))
         #expect(board.tuckEdge == .top && board.panel.isVisible && !board.panel.ignoresMouseEvents)
-        #expect(board.panel.alphaValue == 1 && board.effectsPanel.alphaValue == 1)
+        #expect(board.panel.alphaValue == 1)
+        #expect(board.effectsPanel.alphaValue == 1)
     }
 }
