@@ -118,7 +118,9 @@ struct HistoryCostTests {
     @Test func theSameVersionInAHigherSchemaReanalysesUnpricedFiles() throws {
         let scratch = try Scratch()
         try scratch.directory.write("claude/p/a.jsonl", Self.claude([("r1", "gpt-6.1-sol-ultrafast", 500)]))
-        let (_, first, _) = try scratch.run([try PriceTableTests.table("prices/v2-schema-1.json")])
+        let legacy = try PriceTableTests.table("prices/v2-schema-1.json")
+        #expect(legacy.resolver.diagnose(model: "gpt-6.1-sol-ultrafast-n", provider: nil, fast: false)?.reason == .noFastPrice)
+        let (_, first, _) = try scratch.run([legacy])
         #expect(first[0].cost?.unpricedRequests == 1, "schema 1 has no ultrafast prices")
         let (repriced, second, _) = try scratch.run([try Self.tables().v2])
         #expect(repriced.filesAnalyzed == 1)

@@ -45,7 +45,7 @@ struct PricingAliasRegressionTests {
         let table = PriceBook.bundled
         for model in ["deepseek-v4.1-flash-lite-1214", "deepseek-v4-flash-pro", "deepseek-v4.2-pro-mini-sg",
                       "deepseek-unrecognized-model", "Gemini private router", "codex-internal", "gemini-4-neon-lite-h",
-                      "gpt-5.5-mini-20261214", "gpt-5.5-highspeed-1214", "gpt-5.6", "claude-opus-5-9-control",
+                      "gpt-5.5-mini-20261214", "gpt-5.5-highspeed-1214", "gpt-5.9", "claude-opus-5-9-control",
                       "gemini-4-neonx-control", "gpt-5.5-canary-plus", "gpt-5.5-nano-n", "gpt-5.5-flash"] {
             #expect(table.reportModelId(model: model, provider: nil) == "unknown")
             #expect(table.cost(model: model, provider: nil, usage: Self.usage, endMs: Self.endMs, fast: false) == nil)
@@ -55,7 +55,8 @@ struct PricingAliasRegressionTests {
 
     @Test func arbitrarySuffixesUseTheLongestKnownBillingPrefix() throws {
         let table = PriceBook.bundled
-        for (id, base) in [("gpt-5.5-h", "gpt-5.5"), ("gpt5.5-canary-r7", "gpt-5.5"),
+        #expect(table.reportModelId(model: "gpt-5.6", provider: nil) == "gpt-5.6-sol")
+        for (id, base) in [("gpt-5.5-h", "gpt-5.5"), ("gpt5.5-canary-r7", "gpt-5.5"), ("gpt-5.6-n", "gpt-5.6-sol"),
                            ("gemini-4-helium-canary-r7", "gemini-helium"), ("gemini-3.5-flash-lite-control", "gemini-3.5-flash-lite"),
                            ("gemini-3.1-flash-lite-n", "gemini-3.1-flash-lite"), ("deepseek-v4.2-flash-n", "deepseek-flash"),
                            ("deepseek-v5-pro-control", "deepseek-v4-pro"), ("gpt-6.2-sol-fast-n", "gpt-6.2-sol-fast"),

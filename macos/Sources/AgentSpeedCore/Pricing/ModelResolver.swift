@@ -167,9 +167,10 @@ public struct ModelResolver: Sendable {
             let suffix = String(key[boundary...])
             let word = suffix.dropFirst()
             guard !word.isEmpty else { return nil }
-            if normalize.fastSuffixes.contains(suffix), mode == .standard {
+            // Schema 1 cannot advertise ultrafast. Never price a speed tag at standard rates.
+            if normalize.fastSuffixes.contains(suffix) || word == "fast", mode == .standard {
                 mode = .fast
-            } else if normalize.ultrafastSuffixes.contains(suffix), mode == .standard {
+            } else if normalize.ultrafastSuffixes.contains(suffix) || word == "ultrafast", mode == .standard {
                 mode = .ultrafast
             } else if Self.productWords.contains(word), !modifiers.contains(suffix) {
                 return nil
