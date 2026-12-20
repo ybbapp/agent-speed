@@ -39,10 +39,14 @@ struct BoardEdgeTuckTests {
         #expect(resting.x == visible.minX + board.side / 2 + OrbSnap.margin)
         #expect(board.tuckEdge == .left)
         mouse = middle
+        let left = ContinuousClock.now
+        var foldedAt: ContinuousClock.Instant?
+        board.onFold = { foldedAt = .now }
         host.mouseExited(with: event(.mouseMoved))
-        try await Task.sleep(for: .milliseconds(200))
         #expect(!board.tuck.isFolded)
-        try await Task.sleep(for: .milliseconds(450))
+        try await Task.sleep(for: .milliseconds(650))
+        let folded = try #require(foldedAt)
+        #expect(left.duration(to: folded) >= .milliseconds(480))
         let handle = try #require(board.tuck.handle)
         #expect(board.tuck.isFolded && handle.isVisible && handle.ignoresMouseEvents)
         #expect(!board.panel.isVisible && !board.effectsPanel.isVisible && !board.isRendering)
@@ -86,13 +90,15 @@ struct BoardEdgeTuckTests {
         let board = BoardWindowController(config: config, center: center, dark: false)
         defer { board.close() }
         board.displays = { [OrbSnapScreen(frame: visible, visibleFrame: visible)] }
-        board.reduceMotion = true
         board.show()
         #expect(board.tuck.handle == nil)
         board.move(to: center, animated: false, tuckEdge: .top)
-        try await Task.sleep(for: .milliseconds(650))
+        try await Task.sleep(for: .milliseconds(850))
         let handle = try #require(board.tuck.handle)
         #expect(handle.isVisible && handle.frame.maxY == visible.maxY)
+        // Other suites may hold the main actor past the fold timer's deadline.
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(!board.panel.isVisible && !board.effectsPanel.isVisible)
         config.size = .large
         board.apply(config)
         #expect(handle.frame.midX == board.center.x && board.panel.frame.maxY == visible.maxY - OrbSnap.defaultInset)
@@ -101,11 +107,14 @@ struct BoardEdgeTuckTests {
         #expect(!handle.isVisible && board.panel.isVisible && board.panel.ignoresMouseEvents)
         config.clickThrough = false
         board.apply(config)
-        try await Task.sleep(for: .milliseconds(650))
+        try await Task.sleep(for: .milliseconds(600))
         #expect(handle.isVisible)
+        #expect(board.panel.ignoresMouseEvents)
         board.hide()
         #expect(!handle.isVisible && !board.panel.isVisible && !board.effectsPanel.isVisible)
         board.show()
-        #expect(board.tuckEdge == .top && board.panel.isVisible)
+        try await Task.sleep(for: .milliseconds(250))
+        #expect(board.tuckEdge == .top && board.panel.isVisible && !board.panel.ignoresMouseEvents)
+        #expect(board.panel.alphaValue == 1 && board.effectsPanel.alphaValue == 1)
     }
 }

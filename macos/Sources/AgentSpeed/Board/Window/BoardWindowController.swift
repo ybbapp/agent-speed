@@ -101,9 +101,11 @@ final class BoardWindowController {
     }
 
     private func orderIn() {
+        panel.ignoresMouseEvents = config.clickThrough
+        setAlpha(windowAlpha, motion: nil)
         panel.orderFrontRegardless()
         effectsPanel.orderFrontRegardless()
-        panel.addChildWindow(effectsPanel, ordered: .above)
+        if effectsPanel.parent !== panel { panel.addChildWindow(effectsPanel, ordered: .above) }
         updateRendering()
     }
 
@@ -113,6 +115,7 @@ final class BoardWindowController {
         cancelDrag()
         setHovered(false)
         configureTuck()
+        tuck.animate(host: host, center: center, folded: false, duration: 0)
         orderOut()
     }
 
@@ -191,16 +194,31 @@ final class BoardWindowController {
 
     private func foldChanged(_ folded: Bool) {
         guard shown else { return }
+        let duration = reduceMotion ? 0.0 : 0.18
         if folded {
             animator.setCenter(animator.targetState.center)
             animator.stop()
-            orderOut()
+            panel.ignoresMouseEvents = true
+            updateRendering()
             setHovered(false)
             onFold?()
+            guard duration > 0 else { return orderOut() }
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = duration
+                context.timingFunction = CAMediaTimingFunction(name: .easeIn)
+                panel.animator().alphaValue = 0
+                effectsPanel.animator().alphaValue = 0
+            } completionHandler: { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self, self.shown, self.tuck.isFolded else { return }
+                    self.orderOut()
+                }
+            }
         } else {
             orderIn()
-            if !reduceMotion { fadeIn(duration: 0.12) }
+            if duration > 0 { fadeIn(duration: duration) }
         }
+        tuck.animate(host: host, center: center, folded: folded, duration: duration)
     }
 
     func updateTuckActivity() {
@@ -229,7 +247,7 @@ final class BoardWindowController {
     private func applyWindowOptions() {
         panel.apply(alwaysOnTop: config.alwaysOnTop, allSpaces: config.allSpaces)
         BoardPanel.apply(effectsPanel, alwaysOnTop: config.alwaysOnTop, allSpaces: config.allSpaces)
-        panel.ignoresMouseEvents = config.clickThrough
+        panel.ignoresMouseEvents = config.clickThrough || tuck.isFolded
         if config.clickThrough {
             cancelDrag()
             setHovered(false)
@@ -262,6 +280,7 @@ final class BoardWindowController {
 
     /// Both windows at `alpha`, animated by the window server (no frames of the board's own), or at once.
     private func setAlpha(_ alpha: CGFloat, motion: IdleFade.Motion?) {
+        guard !tuck.isFolded else { return }
         guard let motion, motion.duration > 0 else {
             if panel.alphaValue != alpha { panel.alphaValue = alpha }
             if effectsPanel.alphaValue != alpha { effectsPanel.alphaValue = alpha }
@@ -287,7 +306,7 @@ final class BoardWindowController {
     }
 
     private func updateRendering() {
-        driver.canRender = shown && panel.isVisible && config.visible && config.opacity > 0.01
+        driver.canRender = shown && !tuck.isFolded && panel.isVisible && config.visible && config.opacity > 0.01
             && (visibility?.allowsVisibility ?? true)
         if isRendering, contentStale { contentChanged(animated: false) }
     }
