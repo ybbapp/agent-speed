@@ -101,6 +101,26 @@ final class EdgeTuck {
         update()
     }
 
+    /// Draw towards the tab without moving the window, its hit region or its saved placement.
+    func animate(host: NSView, center: CGPoint, folded: Bool, duration: TimeInterval) {
+        guard let layer = host.layer else { return }
+        guard duration > 0, let frame = handle?.frame, !bridge.isNull else {
+            layer.removeAnimation(forKey: "tuck")
+            return
+        }
+        let anchor = layer.anchorPoint
+        let dx = frame.midX - center.x + (0.5 - anchor.x) * layer.bounds.width
+        let dy = (frame.midY - center.y) * (host.isFlipped ? -1 : 1) + (0.5 - anchor.y) * layer.bounds.height
+        let small = CATransform3DScale(CATransform3DMakeTranslation(dx * 0.88, dy * 0.88, 0), 0.12, 0.12, 1)
+        let animation = CABasicAnimation(keyPath: "transform")
+        let start = folded ? CATransform3DIdentity : small
+        animation.fromValue = layer.animation(forKey: "tuck") == nil ? start : (layer.presentation()?.transform ?? start)
+        animation.toValue = folded ? small : CATransform3DIdentity
+        animation.duration = duration
+        animation.timingFunction = CAMediaTimingFunction(name: folded ? .easeIn : .easeOut)
+        layer.add(animation, forKey: "tuck")
+    }
+
     private func update() {
         guard !bridge.isNull, !isBusy, let handle else { cancelDelay(); return }
         if isFolded {
