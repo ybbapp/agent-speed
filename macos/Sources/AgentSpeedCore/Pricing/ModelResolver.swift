@@ -135,42 +135,47 @@ public struct ModelResolver: Sendable {
         return result
     }
 
-    // Only peel recognized trailing qualifiers. A product word (mini, lite, pro, etc.) stops the search.
-    private static let qualifier = try! NSRegularExpression(pattern:
-        #"-(?:[0-9]{4}-[0-9]{2}-[0-9]{2}|[0-9]{8}|[0-9]{4}|"# +
-        #"thinking|reasoning|minimal|low|medium|high|xhigh|none|off|latest|preview|stable|sg|cn|us|eu|jp|apac|global|"# +
-        #"[a-z]{2}-(?:east|west|north|south|southeast|northeast|central)-[0-9]+)$"#)
+    // Check a complete prefix before crossing a product boundary: a published Flash Lite can
+    // have deployment tags of its own, but an unpublished Lite must never inherit Flash rates.
+    private static let productWords: Set<Substring> = [
+        "mini", "lite", "pro", "plus", "nano", "flash", "flashx", "highspeed", "ultraspeed", "turbo",
+        "max", "ultra", "air", "airx", "codex", "vision", "astra", "sol", "terra", "luna", "cyber",
+    ]
     private static let deepSeek = try! NSRegularExpression(pattern: #"^deepseek-v[0-9]+(?:[.-][0-9]+)*-(flash|pro)$"#)
 
     private func suffixMatch(_ model: String) -> Outcome? {
         // Resume after route/cloud normalization but before the table removes speed modifiers.
         guard var key = candidates(model).first(where: { $0.step == "rewrite" })?.key, key.utf8.count <= 512 else { return nil }
         var mode = SpeedMode.standard
-        let modifiers = (normalize.modifierSuffixes.first { key.hasPrefix($0.prefix) }?.suffixes ?? []) + normalize.variantSuffixes
-        for _ in 0..<12 {
-            if let hit = lookup(key, mode: mode) { return hit }
-            if normalize.dotHyphenPrefixes.contains(where: { key.hasPrefix($0) }), key.contains("."),
-               let hit = lookup(key.replacingOccurrences(of: ".", with: "-"), mode: mode) { return hit }
-            let range = NSRange(key.startIndex..., in: key)
-            if Self.deepSeek.firstMatch(in: key, range: range) != nil {
-                return lookup(key.hasSuffix("-flash") ? "deepseek-flash" : "deepseek-v4-pro", mode: mode)
+        let modifiers = normalize.modifierSuffixes.first { key.hasPrefix($0.prefix) }?.suffixes ?? []
+        let dotHyphen = normalize.dotHyphenPrefixes.contains { key.hasPrefix($0) }
+        var versionComponent = false
+        while !key.isEmpty {
+            // A short numeric component immediately after the model may extend its version
+            // (opus-5-9). Allow it inside a deployment tag (us-east-1) or a release date.
+            if !versionComponent {
+                if let hit = lookup(key, mode: mode) { return hit }
+                if dotHyphen, key.contains("."), let hit = lookup(key.replacingOccurrences(of: ".", with: "-"), mode: mode) {
+                    return hit
+                }
+                if Self.deepSeek.firstMatch(in: key, range: NSRange(key.startIndex..., in: key)) != nil {
+                    return lookup(key.hasSuffix("-flash") ? "deepseek-flash" : "deepseek-v4-pro", mode: mode)
+                }
+                if key == "gemini-4-helium" { return lookup("gemini-helium", mode: mode) }
             }
-            if key == "gemini-4-helium" { return lookup("gemini-helium", mode: mode) }
-            if ["gemini-4-neon-h", "gemini-4-neon-b", "gemini-4-helium-h", "gemini-4-helium-b"].contains(key) {
-                key.removeLast(2)
-            } else if let suffix = normalize.fastSuffixes.first(where: { key.hasSuffix($0) }), mode == .standard {
+            guard let boundary = key.lastIndex(where: { "-_: .".contains($0) }) else { return nil }
+            let suffix = String(key[boundary...])
+            let word = suffix.dropFirst()
+            guard !word.isEmpty else { return nil }
+            if normalize.fastSuffixes.contains(suffix), mode == .standard {
                 mode = .fast
-                key.removeLast(suffix.count)
-            } else if let suffix = normalize.ultrafastSuffixes.first(where: { key.hasSuffix($0) }), mode == .standard {
+            } else if normalize.ultrafastSuffixes.contains(suffix), mode == .standard {
                 mode = .ultrafast
-                key.removeLast(suffix.count)
-            } else if let suffix = modifiers.first(where: { key.hasSuffix($0) }) {
-                key.removeLast(suffix.count)
-            } else if let match = Self.qualifier.firstMatch(in: key, range: range) {
-                key.removeLast(match.range.length) // ASCII suffix
-            } else {
+            } else if Self.productWords.contains(word), !modifiers.contains(suffix) {
                 return nil
             }
+            versionComponent = word.allSatisfy(\.isNumber) && (key[boundary] == "." || ![4, 8].contains(word.count))
+            key.removeSubrange(boundary...)
         }
         return nil
     }

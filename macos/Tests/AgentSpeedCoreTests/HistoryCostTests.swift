@@ -96,18 +96,19 @@ struct HistoryCostTests {
         let scratch = try Scratch()
         let table = PriceBook.bundled
         try scratch.directory.write("claude/p/a.jsonl", Self.claude([
-            ("a", "gemini-4-neon-h", 100), ("b", "gemini-4-helium", 100), ("c", "private-model", 100),
+            ("a", "gemini-4-neon-control", 100), ("b", "gemini-3.8-flash-n", 100), ("c", "private-model", 100),
         ]))
         try scratch.directory.write("claude/p/b.jsonl", Self.claude([("d", "gemini-4-neon", 100)]))
         _ = try scratch.run([table])
         // Recreate the old cache marker and totals without changing either source file or the stored table.
         let db = try HistoryDatabase(path: scratch.storePath)
-        try db.setMeta(HistoryAnalyzer.priceVersionKey, table.identity)
+        try db.setMeta(HistoryAnalyzer.priceVersionKey, table.identity + " billing 1")
         try db.connection.execute("UPDATE contributions SET cost_micro_usd = 0, unpriced_requests = 3 WHERE requests = 3")
         let (upgrade, days, book) = try scratch.run([table])
         #expect(upgrade.filesAnalyzed == 1)
         #expect(book.boundVersion(forDay: "2026-10-20") == table.version)
-        #expect(days.first?.cost == CostTally(costMicroUsd: 41250, unpricedRequests: 1))
+        #expect(days.first?.cost == CostTally(costMicroUsd: 37125, unpricedRequests: 1))
+        #expect(days.first?.unpriced.facts.map(\.model) == ["private-model"])
         #expect(days.first?.totals.requests == 4)
         let (next, unchanged, _) = try scratch.run([table])
         #expect(next.filesAnalyzed == 0)

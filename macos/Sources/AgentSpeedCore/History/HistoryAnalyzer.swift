@@ -552,7 +552,7 @@ final class HistoryAnalyzer {
         let zone = options.timeZone.identifier
         let storedZone = try database.meta("timeZone")
         let zoneChanged = !entries.isEmpty && storedZone != zone
-        let priceVersion = pricing.current.identity + " billing 1"
+        let priceVersion = pricing.current.identity + " billing 2"
         let storedPriceVersion = try database.meta(Self.priceVersionKey)
         let repricing = !entries.isEmpty && storedPriceVersion != priceVersion
         let plan = try plan(configuration: configuration, options: options, zoneChanged: zoneChanged, repricing: repricing)
