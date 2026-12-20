@@ -68,6 +68,16 @@ struct ShareCardTests {
         #expect(ShareReportBuilder.build(free, period: period, today: today, prices: nil).champion == .claudeCode)
     }
 
+    @Test func deepSeekShareLabelsPreserveDistinctRecordedIds() {
+        let dated = "deepseek-v4.1-flash-1214"
+        let days = [usage("2026-12-18", .deepseek, output: 500, costUsd: 3,
+                          models: [("deepseek-v4-flash", 400, 2), (dated, 100, 1)])]
+        let period = SharePeriods.period(.day, offset: 0, today: today, firstWeekday: 1, firstDay: nil)
+        let report = ShareReportBuilder.build(days, period: period, today: today, prices: PriceBook.bundled)
+        #expect(report.models.map(\.model) == ["deepseek-v4-flash", dated])
+        #expect(report.models.map(\.name) == ["DeepSeek Flash", dated])
+    }
+
     @Test func vendorsRankByModelCost() {
         let days = [
             usage("2026-12-18", .opencode, output: 500, costUsd: 3,

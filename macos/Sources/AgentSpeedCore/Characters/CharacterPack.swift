@@ -280,12 +280,19 @@ public enum CharacterVendors {
         ("hunyuan", "tencent"), ("rwkv", "rwkv"),
     ]
 
-    /// The vendor and display name of a model: the provider and name of the price table entry it names, else the
+    /// The vendor and display name of a model: the provider and label of the price table entry it names, else the
     /// vendor of its model family, else the source's vendor, with the raw id.
     public static func resolve(model: String?, source: SourceKind, prices: PriceTable?) -> (vendor: String?, name: String?) {
         if let prices, let index = prices.resolver.entryIndex(model: model, provider: nil), prices.models.indices.contains(index) {
             let entry = prices.models[index]
             let vendor = resellers.contains(entry.provider) ? family(of: model) ?? fallback(for: source) : entry.provider
+            // A DeepSeek price covers several releases. Only the recorded ID can identify a dated build.
+            if entry.provider == "deepseek", entry.id == "deepseek-flash" || entry.id == "deepseek-v4-pro" {
+                if let raw = model?.trimmingCharacters(in: .whitespacesAndNewlines), raw.contains(/-[0-9]{4}/) {
+                    return (vendor, raw)
+                }
+                return (vendor, entry.id == "deepseek-flash" ? "DeepSeek Flash" : "DeepSeek Pro")
+            }
             return (vendor, entry.name)
         }
         let raw = model?.trimmingCharacters(in: .whitespacesAndNewlines)

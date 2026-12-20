@@ -270,6 +270,15 @@ extension PackFixture {
         #expect(vendor == "openai" && name == "GPT-5.5")
     }
 
+    @Test func deepSeekLabelsKeepOnlyRecordedDates() {
+        for (id, label) in [("deepseek-flash", "DeepSeek Flash"), ("deepseek-v4.1-flash", "DeepSeek Flash"),
+                            ("deepseek-v4-pro", "DeepSeek Pro"), ("deepseek-v4.1-flash-1017", "deepseek-v4.1-flash-1017")] {
+            let reading = VendorReading(agents: [agent(.opencode, id, 12)], prices: PriceBook.bundled)
+            #expect(reading.fastestVendor == "deepseek")
+            #expect(reading.fastestModel == label, "\(id)")
+        }
+    }
+
     @Test func unknownModelsFallBackToTheSourcesVendor() {
         let reading = VendorReading(agents: [agent(.gemini, "some-future-model", 12), agent(.kimi, nil, 0)], prices: nil)
         #expect(reading.rates == ["google": 12])
