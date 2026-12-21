@@ -18,7 +18,7 @@ struct EdgeTuckStateTests {
         }
         configure(true, edge: nil)
         #expect(tuck.handle == nil)
-        tuck.readout = "42"
+        tuck.readout = .value("42")
         configure(true)
         #expect(tuck.handle?.contentView?.accessibilityLabel() == "42")
         tuck.isBusy = true
@@ -37,7 +37,7 @@ struct EdgeTuckStateTests {
         tuck.pointer(at: .zero, overContent: false)
         try await OrbHideWhenIdleWindowTests.waitUntil(timeout: 3) { tuck.isFolded }
         #expect(tuck.isFolded)
-        tuck.readout = "1.23k"
+        tuck.readout = .value("1.23k")
         #expect(tuck.handle?.contentView?.accessibilityLabel() == "1.23k")
         configure(false)
         #expect(!tuck.isFolded && tuck.handle?.isVisible == false)

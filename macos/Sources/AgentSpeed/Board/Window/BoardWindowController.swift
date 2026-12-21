@@ -17,7 +17,7 @@ final class BoardWindowController {
     private(set) var isDimmed = false
     private(set) var center: CGPoint
     private(set) var tuckEdge: OrbDockedEdge?
-    let tuck = EdgeTuck()
+    let tuck = EdgeTuck(isBoard: true)
     var onFold: (() -> Void)?
     private var trackingMenu = false
     var dark: Bool {

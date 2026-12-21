@@ -48,6 +48,11 @@ struct BoardEdgeTuckTests {
         let folded = try #require(foldedAt)
         #expect(left.duration(to: folded) >= .milliseconds(1480))
         let handle = try #require(board.tuck.handle)
+        let original = handle.frame
+        #expect(original.width == 76)
+        board.tuck.readout = .activity(generating: 0, tools: 3, label: "0 generating, 3 using tools")
+        #expect(handle.contentView?.accessibilityLabel() == "0 generating, 3 using tools")
+        #expect(handle.frame == original && board.tuck.isFolded)
         #expect(board.tuck.isFolded && handle.isVisible && handle.ignoresMouseEvents)
         #expect(!board.panel.isVisible && !board.effectsPanel.isVisible && !board.isRendering)
         #expect(handle.frame.minX == visible.minX && visible.contains(handle.frame))

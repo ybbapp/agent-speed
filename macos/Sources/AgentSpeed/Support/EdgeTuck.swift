@@ -9,7 +9,22 @@ final class EdgeTuck {
     static func duration(for panel: NSWindow, reduceMotion: Bool) -> TimeInterval {
         !reduceMotion && NSScreen.screens.contains(where: { $0.frame.intersects(panel.frame) }) ? 0.18 : 0
     }
-    var readout = "–" {
+    enum Readout: Equatable {
+        case value(String)
+        case activity(generating: Int, tools: Int, label: String)
+
+        var label: String {
+            switch self {
+            case .value(let value): value
+            case .activity(_, _, let label): label
+            }
+        }
+    }
+
+    private let isBoard: Bool
+    init(isBoard: Bool = false) { self.isBoard = isBoard }
+
+    var readout = Readout.value("–") {
         didSet {
             guard readout != oldValue else { return }
             (handle?.contentView as? EdgeHandleView)?.readout = readout
@@ -49,8 +64,8 @@ final class EdgeTuck {
         }.min { gap($0, raw, visible) < gap($1, raw, visible) }
     }
 
-    static func frame(edge: OrbDockedEdge, center: CGPoint, visible: CGRect) -> CGRect {
-        let w = min(visible.width, 48)
+    static func frame(edge: OrbDockedEdge, center: CGPoint, visible: CGRect, isBoard: Bool = false) -> CGRect {
+        let w = min(visible.width, isBoard ? 76 : 48)
         let h = min(visible.height, 22)
         var x = min(max(visible.minX, (center.x - w / 2).rounded()), visible.maxX - w)
         var y = min(max(visible.minY, (center.y - h / 2).rounded()), visible.maxY - h)
@@ -98,7 +113,7 @@ final class EdgeTuck {
         }
         tab.level = panel.level
         tab.collectionBehavior = panel.collectionBehavior
-        let frame = Self.frame(edge: edge, center: center, visible: visible)
+        let frame = Self.frame(edge: edge, center: center, visible: visible, isBoard: isBoard)
         tab.setFrame(frame, display: true)
         // A hover corridor only: no transparent window between the handle and the body.
         bridge = frame.union(CGRect(x: center.x, y: center.y, width: 1, height: 1)).insetBy(dx: -3, dy: -3)
@@ -186,9 +201,9 @@ final class EdgeTuck {
 }
 
 private final class EdgeHandleView: NSView {
-    var readout = "–" {
+    var readout = EdgeTuck.Readout.value("–") {
         didSet {
-            setAccessibilityLabel(readout)
+            setAccessibilityLabel(readout.label)
             needsDisplay = true
         }
     }
@@ -199,16 +214,37 @@ private final class EdgeHandleView: NSView {
         capsule.fill()
         NSColor.white.withAlphaComponent(0.9).setStroke()
         capsule.stroke()
-        let text = readout as NSString
+        switch readout {
+        case .value(let value):
+            drawValue(value, in: bounds.insetBy(dx: 4, dy: 0))
+        case .activity(let generating, let tools, _):
+            let (left, right) = bounds.divided(atDistance: bounds.width / 2, from: .minXEdge)
+            drawCount(generating, symbol: "text.alignleft", color: .systemMint, in: left)
+            drawCount(tools, symbol: "wrench.fill", color: .systemYellow, in: right)
+            NSColor.white.withAlphaComponent(0.25).setFill()
+            NSRect(x: bounds.midX, y: 5, width: 1, height: bounds.height - 10).fill()
+        }
+    }
+
+    private func drawCount(_ count: Int, symbol: String, color: NSColor, in cell: CGRect) {
+        let tint = count == 0 ? NSColor.white.withAlphaComponent(0.55) : color
+        let icon = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(paletteColors: [tint]))
+        icon?.draw(in: CGRect(x: cell.minX + 5, y: cell.midY - 5, width: 10, height: 10))
+        drawValue(count > 99 ? "99+" : String(count), in: cell.insetBy(dx: 2, dy: 0).divided(atDistance: 14, from: .minXEdge).remainder)
+    }
+
+    private func drawValue(_ value: String, in rect: CGRect) {
+        let text = value as NSString
         var attributes: [NSAttributedString.Key: Any] = [
             .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold), .foregroundColor: NSColor.white,
         ]
-        let width = max(1, bounds.width - 8)
+        let width = max(1, rect.width)
         let natural = text.size(withAttributes: attributes).width
         if natural > width {
             attributes[.font] = NSFont.monospacedDigitSystemFont(ofSize: 12 * width / natural, weight: .semibold)
         }
         let size = text.size(withAttributes: attributes)
-        text.draw(at: CGPoint(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2), withAttributes: attributes)
+        text.draw(at: CGPoint(x: rect.midX - size.width / 2, y: rect.midY - size.height / 2), withAttributes: attributes)
     }
 }

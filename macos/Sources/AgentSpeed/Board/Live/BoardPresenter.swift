@@ -179,8 +179,14 @@ final class BoardPresenter {
     }
 
     private func tickArrived() {
-        window.tuck.readout = runtime.tick?.valueText ?? "–"
-        guard let tick = runtime.tick else { return }
+        guard let tick = runtime.tick else {
+            window.tuck.readout = .value("–")
+            return
+        }
+        window.tuck.readout = runtime.frame.state == .available
+            ? .activity(generating: tick.generating, tools: tick.tools,
+                        label: model.l10n("agents.context", tick.generating, tick.tools))
+            : .value("–")
         updateFocus(tick)
         if layoutStale || tick != layoutTick {
             let switched = layoutTick.map { $0.metrics.readouts != tick.metrics.readouts } ?? false

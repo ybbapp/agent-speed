@@ -162,11 +162,11 @@ final class OrbWindowController {
             guard let self else { return }
             let feed = self.runtime.feed
             if feed.unavailableTitleKey != nil {
-                self.tuck.readout = "–"
+                self.tuck.readout = .value("–")
             } else if let money = feed.money {
-                self.tuck.readout = money.unknown ? "–" : (money.atLeast ? "≥" : "") + money.number
+                self.tuck.readout = .value(money.unknown ? "–" : (money.atLeast ? "≥" : "") + money.inline)
             } else {
-                self.tuck.readout = SpeedFormat.speed(feed.gauge.readoutValue)
+                self.tuck.readout = .value(SpeedFormat.speed(feed.gauge.readoutValue))
             }
         })
         loops.append(ObservationLoop { [weak self] in
