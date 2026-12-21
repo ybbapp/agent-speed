@@ -1,9 +1,29 @@
 import Foundation
+import os
 import Testing
 @testable import AgentSpeedCore
 
 @Suite("Price table")
 struct PriceTableTests {
+    @Test func bindingObserverKeepsConstantCallbackDepth() throws {
+        let book = PriceBook(tables: [PriceBook.bundled])
+        let depths = OSAllocatedUnfairLock(initialState: [Int]())
+        book.setBindingObserver {
+            let depth = Thread.callStackReturnAddresses.count
+            depths.withLock { $0.append(depth) }
+        }
+        for day in 1...28 {
+            let date = String(format: "2026-02-%02d", day)
+            _ = book.version(forDay: date)
+            _ = book.version(forDay: date)
+        }
+        book.setBindingObserver(nil)
+        _ = book.version(forDay: "2026-03-01")
+        let samples = depths.withLock { $0 }
+        try #require(samples.count == 28)
+        #expect(samples[27] <= samples[0] + 4)
+    }
+
     static func table(_ relative: String) throws -> PriceTable {
         let data = try Data(contentsOf: Fixtures.root.appendingPathComponent(relative))
         return try PriceTable.load(data).get()

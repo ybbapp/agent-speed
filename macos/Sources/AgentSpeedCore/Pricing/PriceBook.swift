@@ -45,7 +45,9 @@ public final class PriceBook: Sendable {
     }
 
     private let state: OSAllocatedUnfairLock<State>
-    private let observer = OSAllocatedUnfairLock<(@Sendable () -> Void)?>(initialState: nil)
+    // Keep the closure out of the lock's generic inout parameter, as in PeerFrameFeed.
+    private struct Observer: Sendable { var handler: (@Sendable () -> Void)? }
+    private let observer = OSAllocatedUnfairLock(initialState: Observer())
 
     /// The table bundled with this build (`spec/assets/prices-schema-2.json`).
     public static let bundled: PriceTable = {
@@ -139,7 +141,7 @@ public final class PriceBook: Sendable {
             state.unsaved.insert(day)
             return (state.current, true)
         }
-        if bound { observer.withLock { $0 }?() }
+        if bound { observer.withLock { $0 }.handler?() }
         return version
     }
 
@@ -187,6 +189,6 @@ public final class PriceBook: Sendable {
 
     /// Called (on the binding thread) whenever a date is bound, so the owner can save it.
     public func setBindingObserver(_ handler: (@Sendable () -> Void)?) {
-        observer.withLock { $0 = handler }
+        observer.withLock { $0.handler = handler }
     }
 }
