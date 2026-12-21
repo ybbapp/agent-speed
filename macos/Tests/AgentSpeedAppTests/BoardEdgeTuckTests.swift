@@ -44,9 +44,9 @@ struct BoardEdgeTuckTests {
         board.onFold = { foldedAt = .now }
         host.mouseExited(with: event(.mouseMoved))
         #expect(!board.tuck.isFolded)
-        try await Task.sleep(for: .milliseconds(650))
+        try await OrbHideWhenIdleWindowTests.waitUntil(timeout: 4) { board.tuck.isFolded && !board.panel.isVisible }
         let folded = try #require(foldedAt)
-        #expect(left.duration(to: folded) >= .milliseconds(480))
+        #expect(left.duration(to: folded) >= .milliseconds(1480))
         let handle = try #require(board.tuck.handle)
         #expect(board.tuck.isFolded && handle.isVisible && handle.ignoresMouseEvents)
         #expect(!board.panel.isVisible && !board.effectsPanel.isVisible && !board.isRendering)
@@ -93,7 +93,7 @@ struct BoardEdgeTuckTests {
         board.show()
         #expect(board.tuck.handle == nil)
         board.move(to: center, animated: false, tuckEdge: .top)
-        try await Task.sleep(for: .milliseconds(850))
+        try await OrbHideWhenIdleWindowTests.waitUntil(timeout: 4) { board.tuck.isFolded }
         let handle = try #require(board.tuck.handle)
         #expect(handle.isVisible && handle.frame.maxY == visible.maxY)
         // Other suites may hold the main actor past the fold timer's deadline.

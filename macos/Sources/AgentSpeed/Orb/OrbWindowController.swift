@@ -160,6 +160,17 @@ final class OrbWindowController {
         })
         loops.append(ObservationLoop { [weak self] in
             guard let self else { return }
+            let feed = self.runtime.feed
+            if feed.unavailableTitleKey != nil {
+                self.tuck.readout = "–"
+            } else if let money = feed.money {
+                self.tuck.readout = money.unknown ? "–" : (money.atLeast ? "≥" : "") + money.number
+            } else {
+                self.tuck.readout = SpeedFormat.speed(feed.gauge.readoutValue)
+            }
+        })
+        loops.append(ObservationLoop { [weak self] in
+            guard let self else { return }
             self.host.setHighlighted(self.model.orbs.highlightedOrb == self.id && self.fader.isShown)
         })
         loops.append(ObservationLoop { [weak self] in
@@ -407,7 +418,7 @@ final class OrbWindowController {
     /// the handle keeps the disc on its own display even when another screen starts at this edge.
     private func transitionTuck(_ folded: Bool) {
         guard wantsOnScreen, !isClosing else { return }
-        let duration = reduceMotion ? 0.0 : 0.18
+        let duration = EdgeTuck.duration(for: panel, reduceMotion: reduceMotion)
         present(motion: .init(duration: duration, timing: folded ? .easeIn : .easeOut))
         tuck.animate(host: host, center: center, folded: folded, duration: duration)
     }

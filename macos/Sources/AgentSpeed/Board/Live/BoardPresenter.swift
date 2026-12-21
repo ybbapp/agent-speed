@@ -179,6 +179,7 @@ final class BoardPresenter {
     }
 
     private func tickArrived() {
+        window.tuck.readout = runtime.tick?.valueText ?? "–"
         guard let tick = runtime.tick else { return }
         updateFocus(tick)
         if layoutStale || tick != layoutTick {

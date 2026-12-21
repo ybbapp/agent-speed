@@ -203,7 +203,7 @@ final class BoardWindowController {
 
     private func foldChanged(_ folded: Bool) {
         guard shown else { return }
-        let duration = reduceMotion ? 0.0 : 0.18
+        let duration = EdgeTuck.duration(for: panel, reduceMotion: reduceMotion)
         if folded {
             animator.setCenter(animator.targetState.center)
             animator.stop()

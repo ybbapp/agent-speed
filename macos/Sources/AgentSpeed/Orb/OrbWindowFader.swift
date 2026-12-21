@@ -89,6 +89,12 @@ final class OrbWindowFader {
         guard let panel else { return }
         generation &+= 1
         let current = generation
+        if duration == 0 {
+            panel.alphaValue = alpha
+            follower?.alphaValue = alpha * followerFactor
+            completion?()
+            return
+        }
         NSAnimationContext.runAnimationGroup { context in
             context.duration = duration
             context.timingFunction = CAMediaTimingFunction(name: timing)

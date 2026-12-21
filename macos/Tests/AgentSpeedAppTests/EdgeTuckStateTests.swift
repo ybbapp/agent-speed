@@ -18,7 +18,9 @@ struct EdgeTuckStateTests {
         }
         configure(true, edge: nil)
         #expect(tuck.handle == nil)
+        tuck.readout = "42"
         configure(true)
+        #expect(tuck.handle?.contentView?.accessibilityLabel() == "42")
         tuck.isBusy = true
         try await Task.sleep(for: .milliseconds(620))
         #expect(!tuck.isFolded)
@@ -27,8 +29,16 @@ struct EdgeTuckStateTests {
         try await Task.sleep(for: .milliseconds(620))
         #expect(!tuck.isFolded)
         tuck.pointer(at: .zero, overContent: false)
+        try await Task.sleep(for: .milliseconds(900))
+        #expect(!tuck.isFolded)
+        tuck.pointer(at: center, overContent: true)
+        try await Task.sleep(for: .milliseconds(800))
+        #expect(!tuck.isFolded)
+        tuck.pointer(at: .zero, overContent: false)
         try await OrbHideWhenIdleWindowTests.waitUntil(timeout: 3) { tuck.isFolded }
         #expect(tuck.isFolded)
+        tuck.readout = "1.23k"
+        #expect(tuck.handle?.contentView?.accessibilityLabel() == "1.23k")
         configure(false)
         #expect(!tuck.isFolded && tuck.handle?.isVisible == false)
         configure(true)

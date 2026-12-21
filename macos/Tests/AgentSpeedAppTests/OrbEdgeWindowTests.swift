@@ -52,14 +52,15 @@ struct OrbEdgeWindowTests {
         #expect(!tuck.isFolded)
         try await OrbHideWhenIdleWindowTests.waitUntil(timeout: 3) { tuck.isFolded && !panel.isVisible }
         let folded = try #require(firstFold)
-        #expect(released.duration(to: folded) >= .milliseconds(500))
+        #expect(released.duration(to: folded) >= .milliseconds(1480))
         let handle = try #require(tuck.handle)
         #expect(tuck.isFolded && handle.isVisible && !panel.isVisible)
         #expect(handle.ignoresMouseEvents && panel.ignoresMouseEvents)
         #expect(window.holdsPlace && window.center == expanded)
         #expect(area.contains(handle.frame))
         try capture(handle.contentView, name: "folded")
-        point = CGPoint(x: handle.frame.midX, y: handle.frame.midY)
+        // The wider number can overlap the expanded disc. Hover at the outer edge to test click-through.
+        point = CGPoint(x: handle.frame.minX + 2, y: handle.frame.midY)
         tuck.pointer(at: point, overContent: false)
         #expect(!tuck.isFolded && panel.isVisible && !handle.isVisible)
         try send(.mouseMoved)

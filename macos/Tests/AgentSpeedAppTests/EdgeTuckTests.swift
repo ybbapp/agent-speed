@@ -13,7 +13,7 @@ struct EdgeTuckTests {
         for edge in OrbDockedEdge.allCases {
             let tab = EdgeTuck.frame(edge: edge, center: CGPoint(x: area.midX, y: area.midY), visible: area)
             #expect(area.contains(tab))
-            #expect(tab.size == (edge.isVertical ? CGSize(width: 16, height: 44) : CGSize(width: 44, height: 16)))
+            #expect(tab.size == CGSize(width: 48, height: 22))
             var raw = CGPoint(x: area.midX, y: area.midY)
             for distance in [24.01, 24, 1, -10] {
                 switch edge {

@@ -4,6 +4,17 @@ import AppKit
 /// Keeps the expanded window's placement independent of the small, screen-local edge handle.
 @MainActor
 final class EdgeTuck {
+    static let foldDelay: TimeInterval = 1.5
+    // AppKit may defer animation completion indefinitely on an offscreen window.
+    static func duration(for panel: NSWindow, reduceMotion: Bool) -> TimeInterval {
+        !reduceMotion && NSScreen.screens.contains(where: { $0.frame.intersects(panel.frame) }) ? 0.18 : 0
+    }
+    var readout = "–" {
+        didSet {
+            guard readout != oldValue else { return }
+            (handle?.contentView as? EdgeHandleView)?.readout = readout
+        }
+    }
     var onChange: ((Bool) -> Void)?
     var containsContent: ((CGPoint) -> Bool)?
     private(set) var isFolded = false
@@ -39,8 +50,8 @@ final class EdgeTuck {
     }
 
     static func frame(edge: OrbDockedEdge, center: CGPoint, visible: CGRect) -> CGRect {
-        let w = min(visible.width, edge.isVertical ? 16 : 44)
-        let h = min(visible.height, edge.isVertical ? 44 : 16)
+        let w = min(visible.width, 48)
+        let h = min(visible.height, 22)
         var x = min(max(visible.minX, (center.x - w / 2).rounded()), visible.maxX - w)
         var y = min(max(visible.minY, (center.y - h / 2).rounded()), visible.maxY - h)
         switch edge {
@@ -65,7 +76,9 @@ final class EdgeTuck {
         let tab = handle ?? OrbPanel()
         if handle == nil {
             handle = tab
-            tab.contentView = EdgeHandleView()
+            let view = EdgeHandleView()
+            view.readout = readout
+            tab.contentView = view
             tab.alphaValue = 1
             tab.ignoresMouseEvents = true
             tracker.onMove = { [weak self] point, plain in
@@ -86,7 +99,6 @@ final class EdgeTuck {
         tab.level = panel.level
         tab.collectionBehavior = panel.collectionBehavior
         let frame = Self.frame(edge: edge, center: center, visible: visible)
-        (tab.contentView as? EdgeHandleView)?.edge = edge
         tab.setFrame(frame, display: true)
         // A hover corridor only: no transparent window between the handle and the body.
         bridge = frame.union(CGRect(x: center.x, y: center.y, width: 1, height: 1)).insetBy(dx: -3, dy: -3)
@@ -130,7 +142,7 @@ final class EdgeTuck {
         if bridge.contains(location) { tracker.start() } else { tracker.stop() }
         guard !overContent, !bridge.contains(location) else { cancelDelay(); return }
         guard delay == nil else { return }
-        let timer = Timer(timeInterval: 0.5, repeats: false) { [weak self] _ in
+        let timer = Timer(timeInterval: Self.foldDelay, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self, self.delay != nil else { return }
                 self.delay = nil
@@ -174,7 +186,12 @@ final class EdgeTuck {
 }
 
 private final class EdgeHandleView: NSView {
-    var edge = OrbDockedEdge.left { didSet { needsDisplay = true } }
+    var readout = "–" {
+        didSet {
+            setAccessibilityLabel(readout)
+            needsDisplay = true
+        }
+    }
 
     override func draw(_ dirtyRect: NSRect) {
         let capsule = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 8, yRadius: 8)
@@ -182,19 +199,16 @@ private final class EdgeHandleView: NSView {
         capsule.fill()
         NSColor.white.withAlphaComponent(0.9).setStroke()
         capsule.stroke()
-        let sign: CGFloat = edge == .left || edge == .bottom ? 1 : -1
-        func point(_ along: CGFloat, _ inward: CGFloat) -> CGPoint {
-            CGPoint(x: bounds.midX + (edge.isVertical ? inward * sign : along),
-                    y: bounds.midY + (edge.isVertical ? along : inward * sign))
+        let text = readout as NSString
+        var attributes: [NSAttributedString.Key: Any] = [
+            .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .semibold), .foregroundColor: NSColor.white,
+        ]
+        let width = max(1, bounds.width - 8)
+        let natural = text.size(withAttributes: attributes).width
+        if natural > width {
+            attributes[.font] = NSFont.monospacedDigitSystemFont(ofSize: 12 * width / natural, weight: .semibold)
         }
-        let arrow = NSBezierPath()
-        arrow.move(to: point(-5, -2))
-        arrow.line(to: point(0, 2))
-        arrow.line(to: point(5, -2))
-        arrow.lineWidth = 2.25
-        arrow.lineJoinStyle = .round
-        arrow.lineCapStyle = .round
-        NSColor.white.setStroke()
-        arrow.stroke()
+        let size = text.size(withAttributes: attributes)
+        text.draw(at: CGPoint(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2), withAttributes: attributes)
     }
 }
