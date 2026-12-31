@@ -101,11 +101,11 @@ final class BoardPresenter {
         runtime.onTick = { [weak self] _ in self?.tickArrived() }
         if runtime.tick != nil { tickArrived() }
         window.handleReadingProvider = { [weak self] in
-            guard let self, let tick = runtime.tick, runtime.frame.state == .available else {
+            guard let self, let tick = self.runtime.tick, self.runtime.frame.state == .available else {
                 return EdgeHandleReading(heat: nil, readout: .value("–"))
             }
             return EdgeHandleReading(heat: nil, readout: .activity(generating: tick.generating, tools: tick.tools,
-                label: model.l10n("agents.context", tick.generating, tick.tools)))
+                label: self.model.l10n("agents.context", tick.generating, tick.tools)))
         }
         window.handleLabelProvider = { [weak self] in self?.handleLabel ?? "" }
         window.holdsCard = { [weak self] in self?.cards?.isShown == true || self?.tooltip.isShown == true }

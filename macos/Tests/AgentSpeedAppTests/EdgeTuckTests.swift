@@ -254,7 +254,7 @@ struct EdgeTuckTests {
         stage.clock.passFold()
         #expect(stage.window.frame == frame, "its place never changes")
         let transform = stage.layer.transform
-        #expect(abs(transform.m11 - 10.0 / 148) < 0.001 && abs(transform.m22 - 56.0 / 148) < 0.001)
+        #expect(abs(transform.m11 - EdgeTuckGeometry.depth / 148) < 0.001 && abs(transform.m22 - 56.0 / 148) < 0.001)
         // A corner of the window's square lands on the same corner of the handle, whatever point the layer turns about.
         for anchor in [CGPoint.zero, CGPoint(x: 0.5, y: 0.5)] {
             let t = EdgeTuck.transform(drawing: stage.place.body, at: stage.place.handle, in: frame, anchor: anchor)

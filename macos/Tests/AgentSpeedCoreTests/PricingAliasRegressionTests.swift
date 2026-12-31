@@ -95,11 +95,16 @@ struct PricingAliasRegressionTests {
 
     @Test func billingAliasesLeaveAntigravityIdentityAlone() throws {
         let table = PriceBook.bundled
-        for (id, expected) in [("gemini-4-neon-h", Int64(1935)), ("gemini-4-neon-b", 1935), ("gemini-4-helium", 968),
-                               ("gemini-4-neon-control", 1935), ("gemini-3.8-flash-n", 518)] {
+        for (id, canonical, expected) in [
+            ("gemini-4-neon-h", "unknown", Int64(1935)),
+            ("gemini-4-neon-b", "gemini-4-neon", 1935),
+            ("gemini-4-helium", "gemini-helium", 968),
+            ("gemini-4-neon-control", "unknown", 1935),
+            ("gemini-3.8-flash-n", "unknown", 518),
+        ] {
             let record = try Self.antigravityResponse(responseModel: id, display: "Gemini 4 Argon")
             #expect(record.model == id)
-            #expect(table.reportModelId(model: id, provider: record.provider) == "unknown")
+            #expect(table.reportModelId(model: id, provider: record.provider) == canonical)
             #expect(table.cost(of: record) == expected)
             #expect(table.resolver.diagnose(model: id, provider: record.provider, fast: false) == nil)
         }

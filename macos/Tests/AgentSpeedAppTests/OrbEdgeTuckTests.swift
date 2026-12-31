@@ -230,7 +230,7 @@ struct OrbEdgeTuckTests {
         defer { stage.close() }
         stage.clock.passFold()
         let handle = try #require(stage.tuck.handle)
-        #expect(stage.tuck.isTucked && handle.isVisible && stage.tuck.handleView.reading == .idle)
+        #expect(stage.tuck.isTucked && handle.isVisible && stage.tuck.handleView.reading.readout == .value(SpeedFormat.speed(0)))
         stage.base.pass(60)
         #expect(stage.window.isHiddenWhileIdle && !handle.isVisible && !stage.panel.isVisible && stage.window.holdsPlace)
         stage.pointAtHandle()
@@ -241,7 +241,7 @@ struct OrbEdgeTuckTests {
         #expect(stage.window.isShown && stage.panel.isVisible && !stage.window.presenter.isPaused)
         stage.clock.passFold()
         #expect(stage.tuck.isTucked && handle.isVisible)
-        #expect(stage.tuck.handleView.reading.heat != nil, "tucked again, its bar shows the work")
+        #expect(stage.tuck.handleView.reading.readout == .value(SpeedFormat.speed(120)))
     }
 
     @Test func fadedWhenIdleItComesOutInFull() throws {
@@ -255,7 +255,9 @@ struct OrbEdgeTuckTests {
         let handle = try #require(stage.tuck.handle)
         stage.base.pass(61)
         #expect(stage.window.fader.isDimmed && abs(handle.alphaValue - 0.6) < 0.01, "the handle keeps the orb's opacity")
-        stage.pointAtHandle()
+        // Point at the outer end of the handle, past the edge of the expanded disc.
+        let frame = stage.tuck.handleView.accessibilityFrame()
+        stage.point(at: CGPoint(x: frame.maxX - 1, y: frame.midY))
         stage.clock.passUnfold()
         #expect(!stage.window.interaction.isHovered && stage.window.interaction.isCalledOut)
         stage.base.pass(0)
