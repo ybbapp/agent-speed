@@ -140,7 +140,8 @@ final class AppModel {
         report = ReportController(settings: settings, store: store, traffic: traffic, priceBook: priceBook,
                                   appData: Self.appDataDirectory)
         lan = LanController(settings: settings, store: store)
-        let quotas = QuotaController(settings: settings, store: store, traffic: traffic, data: Self.appDataDirectory)
+        let quotas = QuotaController(settings: settings, store: store, traffic: traffic, data: Self.appDataDirectory,
+                                     orcaHomes: { OrcaCodexHomes.current.accounts })
         quota = quotas
         peer = PeerShareController(settings: settings, store: store, quotas: { [weak quotas] in
             quotas?.peerReadings() ?? []

@@ -7,7 +7,7 @@ name: Linux
 # Run it by hand with an existing release tag to build the packages again and attach them to that release.
 on:
   push:
-    branches: [main, linux]
+    branches: [main, fork/main, linux]
     tags: ["v*"]
     paths: ["linux/**", "spec/**", ".github/workflows/linux.yml"]
   pull_request:

@@ -7,7 +7,9 @@ off are listed in `spec/NETWORK.md`; with that switch off, nothing in this docum
 
 ## 1. Source of truth
 
-- Releases are built and published by GitHub Actions (`.github/workflows/release.yml`) when a `vX.Y.Z` tag is pushed.
+- Fork releases are built from `fork/main` with the upstream version number (without the `v` prefix). The macOS
+  archive and `SHA256SUMS.txt` are published to `ybbapp/agent-speed`.
+- Upstream releases are built and published by GitHub Actions (`.github/workflows/release.yml`) when a `vX.Y.Z` tag is pushed.
   Every release contains `AgentSpeed-macOS.zip`, `AgentSpeed-Windows-x64.zip`, `AgentSpeed-Windows-arm64.zip` and
   `SHA256SUMS.txt` (`<sha256>  <file name>` per line). `.github/workflows/linux.yml` then attaches, per architecture
   (`x86_64`, `aarch64`), `AgentSpeed-Linux-<arch>.AppImage`, the `.deb` and `SHA256SUMS-Linux-<arch>.txt`, and merges

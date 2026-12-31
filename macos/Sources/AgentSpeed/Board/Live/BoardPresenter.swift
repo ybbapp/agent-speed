@@ -84,14 +84,14 @@ final class BoardPresenter {
         accessibility.onFocus = { [weak self] key in self?.focusFromAccessibility(key) }
         window.host.onKeyDown = { [weak self] event in self?.keyDown(event) ?? false }
         window.panel.onKeyChange = { [weak self] isKey in self?.keyChanged(isKey) }
-        window.onFold = { [weak self] in
+        window.onPointerLeft = { [weak self] in self?.pointerLeft() }
+        window.onConceal = { [weak self] in
             self?.pointerLeft()
             self?.cards?.dismiss()
         }
         window.contentProvider = { [unowned self] in items() }
         window.onClick = { [weak self] point in self?.click(at: point) }
         window.host.onMouseMoved = { [weak self] event in self?.pointerMoved(event) }
-        window.host.onMouseExited = { [weak self] _ in self?.pointerLeft() }
         let down = window.host.onMouseDown
         window.host.onMouseDown = { [weak self] event in
             self?.hideTooltip()
@@ -100,6 +100,15 @@ final class BoardPresenter {
         }
         runtime.onTick = { [weak self] _ in self?.tickArrived() }
         if runtime.tick != nil { tickArrived() }
+        window.handleReadingProvider = { [weak self] in
+            guard let self, let tick = runtime.tick, runtime.frame.state == .available else {
+                return EdgeHandleReading(heat: nil, readout: .value("–"))
+            }
+            return EdgeHandleReading(heat: nil, readout: .activity(generating: tick.generating, tools: tick.tools,
+                label: model.l10n("agents.context", tick.generating, tick.tools)))
+        }
+        window.handleLabelProvider = { [weak self] in self?.handleLabel ?? "" }
+        window.holdsCard = { [weak self] in self?.cards?.isShown == true || self?.tooltip.isShown == true }
         let window = window
         dimmer = OrbWindowIdleDimmer(gauge: runtime.gauge, enabled: { [weak window] in window?.config.fadeWhenIdle ?? false },
                                      interaction: window.interaction) { [weak window] dimmed in window?.setDimmed(dimmed) }
@@ -142,8 +151,11 @@ final class BoardPresenter {
         publishAccessibility(force: true)
     }
 
-    func setEffects(_ intensity: BoardEffectsIntensity, celebrations: Bool, reduceMotion: Bool, highContrast: Bool) {
+    func setEffects(_ intensity: BoardEffectsIntensity, celebrations: Bool, reduceMotion: Bool, reduceTransparency: Bool,
+                    highContrast: Bool) {
         if window.reduceMotion != reduceMotion { window.reduceMotion = reduceMotion }
+        window.reduceTransparency = reduceTransparency
+        window.increaseContrast = highContrast
         builder.reduceMotion = reduceMotion
         if self.highContrast != highContrast {
             self.highContrast = highContrast
@@ -179,14 +191,7 @@ final class BoardPresenter {
     }
 
     private func tickArrived() {
-        guard let tick = runtime.tick else {
-            window.tuck.readout = .value("–")
-            return
-        }
-        window.tuck.readout = runtime.frame.state == .available
-            ? .activity(generating: tick.generating, tools: tick.tools,
-                        label: model.l10n("agents.context", tick.generating, tick.tools))
-            : .value("–")
+        guard let tick = runtime.tick else { return }
         updateFocus(tick)
         if layoutStale || tick != layoutTick {
             let switched = layoutTick.map { $0.metrics.readouts != tick.metrics.readouts } ?? false
@@ -232,9 +237,16 @@ final class BoardPresenter {
         wakeTimer = timer
     }
 
+    /// What VoiceOver reads for the board's edge handle: the board, its sources and its speed.
+    private var handleLabel: String {
+        let l10n = model.l10n
+        let name = BoardAccessibilityReporter.join([l10n("boards.title"), model.boards.sourcesText(of: runtime.config, l10n: l10n)], l10n)
+        return l10n("a11y.tuck.handle", name, window.handleReadingProvider().readout?.label ?? "–")
+    }
+
     private func publishAccessibility(force: Bool = false) {
         accessibility.update(model: model, runtime: runtime, layout: layoutStale ? nil : layout,
-                             frameInScreen: window.panel.frame, now: Clock.now, force: force)
+                             frameInScreen: window.frame, now: Clock.now, force: force)
     }
 
     // MARK: Pointer
@@ -309,10 +321,10 @@ final class BoardPresenter {
         }
         tooltipGroup = id
         let lines = BoardTooltip.lines(group, metric: tick.metric, l10n: model.l10n)
-        let board = window.panel.frame
+        let board = window.frame
         let screen = (window.panel.screen ?? NSScreen.main)?.visibleFrame ?? board
         tooltip.show(BoardTooltipView(lines: lines), level: NSWindow.Level(rawValue: window.panel.level.rawValue + 1),
-                     appearance: NSAppearance(named: look.dark ? .darkAqua : .aqua)) { size in
+                     allSpaces: window.config.allSpaces, appearance: NSAppearance(named: look.dark ? .darkAqua : .aqua)) { size in
             let rowTop = board.maxY - row.minY
             var x = board.maxX + 4
             if x + size.width > screen.maxX { x = board.minX - 4 - size.width }
@@ -338,6 +350,7 @@ final class BoardPresenter {
         let made = PerfCardPresenter(display: panel, delay: PerfCardPresenter.boardDelay) {
             (accessibility.reduceMotion, accessibility.reduceTransparency)
         }
+        made.onShownChange = { [weak self] in self?.window.tuck.refresh() }
         cards = made
         return made
     }
@@ -362,7 +375,7 @@ final class BoardPresenter {
             rect = layout.groupRows[key]?.row ?? layout.subRows[key]
         }
         guard let model, let rect else { return nil }
-        let board = window.panel.frame
+        let board = window.frame
         let row = CGRect(x: board.minX + rect.minX, y: board.maxY - rect.maxY, width: rect.width, height: rect.height)
         let visible = (window.panel.screen ?? NSScreen.main)?.visibleFrame ?? board
         return PerfCardRequest(model: model, anchor: PerfCardAnchor(row: row, container: board, visibleFrame: visible,
@@ -408,7 +421,7 @@ final class BoardPresenter {
     }
 
     private func keyChanged(_ isKey: Bool) {
-        window.updateTuckActivity()
+        window.tuck.refresh()
         if isKey {
             window.panel.makeFirstResponder(window.host)
             accessibility.setFocus(focus.enter())
